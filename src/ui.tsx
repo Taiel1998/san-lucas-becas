@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { DOCS, e } from './lib/formato'
+import { DOCS, e, leerMonto, pesos } from './lib/formato'
 import { exportar } from './lib/archivos'
 import { FORMATOS, TAMANO_MAX } from './lib/backend'
 import { usarSesion } from './sesion'
@@ -83,50 +83,156 @@ export const Riesgo = ({ n, grande }: { n: string; grande?: boolean }) => (
 )
 export const Vacio = ({ titulo, children }: { titulo: string; children?: ReactNode }) => <div className="vacio"><b>{titulo}</b>{children}</div>
 
-export function Campo({ etiqueta, ayuda, error, children }: { etiqueta: string; ayuda?: ReactNode; error?: string; children: (p: { id: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean }) => ReactNode }) {
-  const id = useId()
+// ---------- formularios: el error queda escrito en el campo que hay que corregir
+const CtxErrores = createContext<Record<string, string>>({})
+type Control = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+const claveDe = (el: Control) => el.name || el.id
+function loQueFalta(el: Control) {
+  const v = el.validity
+  if (v.valueMissing) return el.tagName === 'SELECT' || el.type === 'radio' ? 'Elegí una opción.' : el.type === 'checkbox' ? 'Marcalo para seguir.' : 'Completá este dato.'
+  if (v.typeMismatch && el.type === 'email') return 'Revisá el correo. Tiene que ser como nombre@correo.com.'
+  if (v.tooShort) return `Escribí al menos ${(el as HTMLInputElement).minLength} caracteres.`
+  return el.validationMessage
+}
+/** Formulario que marca lo que falta en cada campo y lleva el foco al primero.
+ *  `revisar` suma controles propios (por nombre de campo) y `ubicar` dice a qué campo corresponde un error de la base. */
+export function Form({ enviar, ok, revisar, ubicar = [], children, className = 'pila', style }: {
+  enviar: () => Promise<unknown>; ok?: string; revisar?: () => Record<string, string>; ubicar?: [RegExp, string][]
+  children: (ocupado: boolean) => ReactNode; className?: string; style?: object
+}) {
+  const ref = useRef<HTMLFormElement>(null)
+  const avisar = usarAviso()
+  const [errores, setErrores] = useState<Record<string, string>>({})
+  const [general, setGeneral] = useState('')
+  const [ocupado, setOcupado] = useState(false)
+  const [intento, setIntento] = useState(0)
+  useEffect(() => {
+    if (!intento) return
+    const el = ref.current?.querySelector<HTMLElement>('.campo.mal :is(input, select, textarea)') ?? ref.current?.querySelector<HTMLElement>('.error-general')
+    el?.focus({ preventScroll: true }); el?.scrollIntoView({ block: 'center' })
+  }, [intento])
+  const fallar = (campos: Record<string, string>, resto = '') => { setErrores(campos); setGeneral(resto); setIntento((n) => n + 1) }
+  const alEnviar = async () => {
+    const mal: Record<string, string> = {}
+    for (const el of [...ref.current!.elements] as Control[]) if (el.willValidate && !el.validity.valid && !mal[claveDe(el)]) mal[claveDe(el)] = loQueFalta(el)
+    for (const [k, m] of Object.entries(revisar?.() ?? {})) if (m && !mal[k]) mal[k] = m
+    if (Object.keys(mal).length) return fallar(mal)
+    setErrores({}); setGeneral(''); setOcupado(true)
+    try { await enviar(); if (ok) avisar(ok) }
+    catch (err: any) {
+      const m = err.message ?? 'No se pudo guardar. Probá de nuevo.', campo = ubicar.find(([r]) => r.test(m))?.[1]
+      if (campo && ref.current?.elements.namedItem(campo)) fallar({ [campo]: m }); else fallar({}, m)
+    }
+    finally { setOcupado(false) }
+  }
   return (
-    <div className="campo">
+    <CtxErrores.Provider value={errores}>
+      <form ref={ref} className={className} style={style} noValidate onSubmit={(ev) => { ev.preventDefault(); ev.stopPropagation(); if (!ocupado) alEnviar() }}
+        onChange={(ev) => { const k = claveDe(ev.target as unknown as Control); if (errores[k]) setErrores(({ [k]: _, ...o }) => o); if (general) setGeneral('') }}>
+        {children(ocupado)}
+        {general && <p className="nota rojo error-general" role="alert" tabIndex={-1}>{general}</p>}
+      </form>
+    </CtxErrores.Provider>
+  )
+}
+export function Campo({ etiqueta, ayuda, error, n, children }: { etiqueta: string; ayuda?: ReactNode; error?: string; n?: string; children: (p: { id: string; name?: string; 'aria-describedby'?: string; 'aria-invalid'?: boolean }) => ReactNode }) {
+  const id = useId()
+  const mal = useContext(CtxErrores)[n ?? id] ?? error
+  return (
+    <div className={'campo' + (mal ? ' mal' : '')}>
       <label htmlFor={id}>{etiqueta}</label>
-      {children({ id, 'aria-describedby': ayuda || error ? id + 'd' : undefined, 'aria-invalid': error ? true : undefined })}
-      {(error || ayuda) && <span id={id + 'd'} className={error ? 'error' : 'ayuda'}>{error ?? ayuda}</span>}
+      {children({ id, name: n, 'aria-describedby': ayuda || mal ? id + 'd' : undefined, 'aria-invalid': mal ? true : undefined })}
+      {(mal || ayuda) && <span id={id + 'd'} className={mal ? 'error' : 'ayuda'}>{mal ?? ayuda}</span>}
     </div>
   )
 }
-export function Escala({ etiqueta, valor, cambiar, bajo = 'Muy bajo', alto = 'Muy alto' }: { etiqueta: string; valor: number | null; cambiar: (n: number) => void; bajo?: string; alto?: string }) {
-  const nombre = useId()
+/** Clave con botón para verla mientras se escribe. */
+export function Clave({ etiqueta, ayuda, autoComplete, valor, cambiar }: { etiqueta: string; ayuda?: string; autoComplete: string; valor: string; cambiar: (ev: { target: { value: string } }) => void }) {
+  const [ver, setVer] = useState(false)
   return (
-    <fieldset className="campo">
+    <Campo etiqueta={etiqueta} n="clave" ayuda={ayuda}>{(p) => (
+      <span className="con-boton"><input {...p} type={ver ? 'text' : 'password'} autoComplete={autoComplete} value={valor} onChange={cambiar} required autoCapitalize="none" spellCheck={false} />
+        <button type="button" aria-pressed={ver} onClick={() => setVer(!ver)}>{ver ? 'Ocultar' : 'Mostrar'}</button></span>)}</Campo>
+  )
+}
+/** Monto en pesos: muestra debajo el valor que se va a guardar. */
+export function Monto({ etiqueta, n, ayuda, valor, cambiar }: { etiqueta: string; n: string; ayuda: string; valor: string | number; cambiar: (t: string) => void }) {
+  const leido = leerMonto(valor)
+  return (
+    <Campo etiqueta={etiqueta} n={n} ayuda={leido == null ? ayuda : <>Son <b>{pesos(leido)}</b> por mes.</>}>{(p) => (
+      <input {...p} inputMode="decimal" required placeholder="950.000" value={valor} onChange={(ev) => cambiar(ev.target.value)} />)}</Campo>
+  )
+}
+/** Grupo de opciones con su error: tipo de vivienda, recomendación. */
+export function Grupo({ etiqueta, n, ayuda, children }: { etiqueta: string; n: string; ayuda?: ReactNode; children: ReactNode }) {
+  const mal = useContext(CtxErrores)[n]
+  const id = useId()
+  return (
+    <fieldset className={'campo' + (mal ? ' mal' : '')} aria-describedby={mal || ayuda ? id : undefined}>
       <legend className="titulo">{etiqueta}</legend>
-      <div className="escala">{[1, 2, 3, 4, 5].map((n) => <label key={n}><input type="radio" name={nombre} checked={valor === n} onChange={() => cambiar(n)} /><span>{n}</span></label>)}</div>
-      <div className="extremos"><span>{bajo}</span><span>{alto}</span></div>
+      {children}
+      {(mal || ayuda) && <span id={id} className={mal ? 'error' : 'ayuda'}>{mal ?? ayuda}</span>}
     </fieldset>
+  )
+}
+export function Escala({ etiqueta, valor, cambiar, bajo = 'Muy bajo', alto = 'Muy alto', n }: { etiqueta: string; valor: number | null; cambiar: (n: number) => void; bajo?: string; alto?: string; n?: string }) {
+  const propio = useId(), nombre = n ?? propio
+  return (
+    <Grupo etiqueta={etiqueta} n={nombre}>
+      <div className="escala">{[1, 2, 3, 4, 5].map((x) => <label key={x}><input type="radio" name={nombre} required={!!n} checked={valor === x} onChange={() => cambiar(x)} /><span>{x}</span></label>)}</div>
+      <div className="extremos"><span>{bajo}</span><span>{alto}</span></div>
+    </Grupo>
+  )
+}
+/** Pide confirmación antes de algo que avisa a varias personas o no se puede deshacer. */
+export function Confirmar({ titulo, children, boton, peligro, ok, accion, cerrar }: { titulo: string; children: ReactNode; boton: string; peligro?: boolean; ok?: string; accion: () => Promise<unknown>; cerrar: () => void }) {
+  const { hacer, ocupado } = usarAccion()
+  return (
+    <Dialogo titulo={titulo} cerrar={cerrar}>
+      <div className="pila">
+        <div>{children}</div>
+        <div className="fila"><button className={'boton' + (peligro ? ' peligro' : '')} disabled={ocupado} onClick={async () => { if (await hacer(accion, ok)) cerrar() }}>{boton}</button>
+          <button className="boton borde" disabled={ocupado} onClick={cerrar}>Cancelar</button></div>
+      </div>
+    </Dialogo>
   )
 }
 export function Dialogo({ titulo, cerrar, ancho, children }: { titulo: string; cerrar: () => void; ancho?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); return () => d.close() }, [])
+  // de disposición, para cerrar antes de que React lo saque de la página: así el foco vuelve al botón que lo abrió
+  useLayoutEffect(() => { const d = ref.current!; if (!d.open) d.showModal(); d.querySelector<HTMLElement>('h2')?.focus(); return () => d.close() }, [])
   return (
     <dialog ref={ref} className={ancho ? 'ancho' : ''} onCancel={(ev) => { ev.preventDefault(); cerrar() }} onClick={(ev) => ev.target === ref.current && cerrar()} aria-label={titulo}>
-      <header><h2>{titulo}</h2><button className="cerrar" onClick={cerrar} aria-label="Cerrar">×</button></header>
+      <header><h2 tabIndex={-1}>{titulo}</h2><button className="cerrar" onClick={cerrar} aria-label="Cerrar">×</button></header>
       <div>{children}</div>
     </dialog>
   )
 }
 export function Pestanas<T extends string>({ opciones, valor, cambiar }: { opciones: [T, string][]; valor: T; cambiar: (v: T) => void }) {
-  return <div className="pestanas" role="tablist">{opciones.map(([k, t]) => <button key={k} role="tab" aria-selected={valor === k} onClick={() => cambiar(k)}>{t}</button>)}</div>
+  const mover = (ev: KeyboardEvent<HTMLDivElement>) => {
+    const paso = ev.key === 'ArrowRight' ? 1 : ev.key === 'ArrowLeft' ? -1 : 0
+    if (!paso) return
+    const i = (opciones.findIndex(([k]) => k === valor) + paso + opciones.length) % opciones.length
+    cambiar(opciones[i][0]); (ev.currentTarget.children[i] as HTMLElement).focus()
+  }
+  return <div className="pestanas" role="tablist" onKeyDown={mover}>{opciones.map(([k, t]) => <button key={k} role="tab" aria-selected={valor === k} tabIndex={valor === k ? 0 : -1} onClick={() => cambiar(k)}>{t}</button>)}</div>
 }
-export type Col<T> = { t: string; v: (f: T) => ReactNode; num?: boolean }
+/** `pc`: la columna se muestra solo en pantallas anchas. */
+export type Col<T> = { t: string; v: (f: T) => ReactNode; num?: boolean; pc?: boolean }
 export function Tabla<T>({ cols, filas, clave, alAbrir, vacio }: { cols: Col<T>[]; filas: T[]; clave: (f: T) => string; alAbrir?: (f: T) => void; vacio: ReactNode }) {
   if (!filas.length) return <>{vacio}</>
+  const principal = cols.find((c) => !c.num)      // la celda que lleva el botón para abrir la fila
   return (
     <table className="tabla">
-      <thead><tr>{cols.map((c) => <th key={c.t} className={c.num ? 'num' : ''}>{c.t}</th>)}</tr></thead>
+      <thead><tr>{cols.map((c) => <th key={c.t} className={c.num ? 'num' : ''}>{c.t || <span className="sr">Acción</span>}</th>)}</tr></thead>
       <tbody>
         {filas.map((f) => (
-          <tr key={clave(f)} className={alAbrir ? 'clic' : ''} onClick={alAbrir && (() => alAbrir(f))} tabIndex={alAbrir ? 0 : undefined}
-            onKeyDown={alAbrir && ((ev) => { if (ev.key === 'Enter' && ev.target === ev.currentTarget) alAbrir(f) })}>
-            {cols.map((c) => <td key={c.t} data-t={c.t} className={c.num ? 'num' : ''}>{c.v(f)}</td>)}
+          <tr key={clave(f)} className={alAbrir ? 'clic' : ''} onClick={alAbrir && (() => alAbrir(f))}>
+            {cols.map((c) => {
+              const v = c.v(f), nada = v == null || v === '' || v === false
+              return <td key={c.t} data-t={c.t} className={(c.num ? 'num' : '') + (nada ? ' nada' : '') + (c.pc ? ' pc' : '')}>
+                <div className="celda">{alAbrir && c === principal ? <button type="button" className="abrir" onClick={(ev) => { ev.stopPropagation(); alAbrir(f) }}><span>{v}</span></button> : v}</div></td>
+            })}
           </tr>
         ))}
       </tbody>
@@ -189,15 +295,13 @@ export const Anillo = ({ valor, meta, centro, texto, detalle, tono }: { valor: n
 export const Datos = ({ pares }: { pares: [string, ReactNode][] }) => (
   <dl className="dl">{pares.filter(([, v]) => v !== undefined).map(([k, v]) => <div key={k} style={{ display: 'contents' }}><dt>{k}</dt><dd>{v ?? 'Sin dato'}</dd></div>)}</dl>
 )
-export function SiNo({ etiqueta, valor, cambiar, ayuda }: { etiqueta: string; valor: boolean | null | undefined; cambiar: (v: boolean) => void; ayuda?: string }) {
-  const nombre = useId()
+export function SiNo({ etiqueta, valor, cambiar, ayuda, n }: { etiqueta: string; valor: boolean | null | undefined; cambiar: (v: boolean) => void; ayuda?: string; n?: string }) {
+  const propio = useId(), nombre = n ?? propio
   return (
-    <fieldset className="campo">
-      <legend className="titulo">{etiqueta}</legend>
+    <Grupo etiqueta={etiqueta} n={nombre} ayuda={ayuda}>
       <div className="sino">{([[true, 'Sí'], [false, 'No']] as const).map(([v, t]) => (
-        <label key={t} className="opcion"><input type="radio" name={nombre} checked={valor === v} onChange={() => cambiar(v)} />{t}</label>))}</div>
-      {ayuda && <span className="ayuda">{ayuda}</span>}
-    </fieldset>
+        <label key={t} className="opcion"><input type="radio" name={nombre} required={!!n} checked={valor === v} onChange={() => cambiar(v)} />{t}</label>))}</div>
+    </Grupo>
   )
 }
 /** Barra de avance contra una meta. */
@@ -225,13 +329,15 @@ export function Documentos({ docs, revisar, alCambiar }: { docs: Doc[]; revisar?
   const { hacer, ocupado } = usarAccion()
   const [corrige, setCorrige] = useState<Doc | null>(null)
   const [nota, setNota] = useState('')
-  const subir = (d: Doc, archivo?: File) => archivo && hacer(async () => {
+  const [subiendo, setSubiendo] = useState('')
+  const nombre = (d: Doc) => DOCS[d.doc_type] ?? d.doc_type
+  const subir = (d: Doc, archivo?: File) => archivo && (setSubiendo(d.id), hacer(async () => {
     if (!FORMATOS.includes(archivo.type)) throw new Error('El archivo tiene que ser PDF, JPG o PNG.')
     if (archivo.size > TAMANO_MAX) throw new Error('El archivo pesa más de 5 MB. Probá con una foto más liviana.')
     const ruta = await db.subir(archivo, d.id)
     await db.rpc('registrar_documento', { p_id: d.id, p_path: ruta, p_name: archivo.name })
     alCambiar()
-  }, 'Documento enviado a revisión.')
+  }, 'Documento enviado a revisión.').finally(() => setSubiendo('')))
   const ver = (d: Doc) => hacer(async () => { window.open(await db.enlace(d.storage_path!), '_blank', 'noopener') })
   const resolver = (d: Doc, ok: boolean, notas: string | null) => hacer(async () => {
     await db.rpc('revisar_documento', { p_id: d.id, p_ok: ok, p_notes: notas })
@@ -244,27 +350,27 @@ export function Documentos({ docs, revisar, alCambiar }: { docs: Doc[]; revisar?
         {docs.map((d) => (
           <li key={d.id}>
             <div className="crece">
-              <b>{DOCS[d.doc_type] ?? d.doc_type}</b>
+              <b>{nombre(d)}</b>
               {d.file_name && <span className="mini tenue">{d.file_name}</span>}
               {d.status === 'RECHAZADO' && d.reviewer_notes && <span className="error">Para corregir: {d.reviewer_notes}</span>}
             </div>
             <Sello k={d.status} />
             <div className="fila" style={{ '--g': '6px' } as any}>
-              {d.storage_path && <button className="boton borde chico" disabled={ocupado} onClick={() => ver(d)}>Ver</button>}
+              {d.storage_path && <button className="boton borde chico" disabled={ocupado} aria-label={'Ver ' + nombre(d)} onClick={() => ver(d)}>Ver</button>}
               {!revisar && d.status !== 'APROBADO' && (
-                <label className="boton borde chico">{d.storage_path ? 'Reemplazar' : 'Subir archivo'}
-                  <input type="file" className="sr" accept="application/pdf,image/jpeg,image/png" disabled={ocupado} onChange={(ev) => { subir(d, ev.target.files?.[0]); ev.target.value = '' }} />
+                <label className="boton borde chico" aria-busy={subiendo === d.id}>{subiendo === d.id ? 'Subiendo…' : d.storage_path ? 'Reemplazar' : 'Subir archivo'}
+                  <input type="file" className="sr" aria-label={(d.storage_path ? 'Reemplazar: ' : 'Subir archivo: ') + nombre(d)} accept="application/pdf,image/jpeg,image/png" disabled={ocupado} onChange={(ev) => { subir(d, ev.target.files?.[0]); ev.target.value = '' }} />
                 </label>)}
               {revisar && d.status === 'EN_REVISION' && <>
-                <button className="boton agua chico" disabled={ocupado} onClick={() => resolver(d, true, null)}>Aprobar</button>
-                <button className="boton peligro chico" disabled={ocupado} onClick={() => setCorrige(d)}>Pedir corrección</button>
+                <button className="boton agua chico" disabled={ocupado} aria-label={'Aprobar ' + nombre(d)} onClick={() => resolver(d, true, null)}>Aprobar</button>
+                <button className="boton peligro chico" disabled={ocupado} aria-label={'Pedir corrección: ' + nombre(d)} onClick={() => setCorrige(d)}>Pedir corrección</button>
               </>}
             </div>
           </li>
         ))}
       </ul>
       {corrige && (
-        <Dialogo titulo={'Pedir corrección: ' + (DOCS[corrige.doc_type] ?? corrige.doc_type)} cerrar={() => setCorrige(null)}>
+        <Dialogo titulo={'Pedir corrección: ' + nombre(corrige)} cerrar={() => setCorrige(null)}>
           <form className="pila" onSubmit={(ev) => { ev.preventDefault(); resolver(corrige, false, nota) }}>
             <Campo etiqueta="¿Qué tiene que corregir?" ayuda="La persona lo lee tal cual lo escribas.">{(p) => <textarea {...p} value={nota} onChange={(ev) => setNota(ev.target.value)} required />}</Campo>
             <button className="boton" disabled={ocupado}>Enviar pedido</button>

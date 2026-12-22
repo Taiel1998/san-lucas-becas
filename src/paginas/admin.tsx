@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate } from 'react-router-dom'
 import { exportar, leerPlanilla, type Fila } from '../lib/archivos'
 import { cartaExcepcion } from '../lib/carta'
-import { ALERTAS, dia, diasHasta, e, nota, REGLAS } from '../lib/formato'
+import { ALERTAS, dia, diaCorto, diasHasta, e, nota, REGLAS } from '../lib/formato'
 import { usarSesion } from '../sesion'
-import { Campo, Carga, Dialogo, Documentos, Encabezado, Exportar, Kpi, Medidor, Persona, Pestanas, Resultado, Riesgo, Sello, Tabla, usarAccion, usarDatos, Vacio } from '../ui'
+import { Campo, Carga, Confirmar, Dialogo, Documentos, Encabezado, Exportar, Kpi, Medidor, Persona, Pestanas, Resultado, Riesgo, Sello, Tabla, usarAccion, usarDatos, Vacio } from '../ui'
 import { Aliados, Aspirantes, Charlas, Indicadores, Socioambiental } from './admin-aspirantes'
 import { Legajo, PlanAlerta } from './admin-legajo'
 import { Auditoria, Configuracion, Convocatorias, Cronograma, Usuarios } from './admin-programa'
@@ -40,10 +40,10 @@ const DIM: [string, string][] = [['universidad', 'Por universidad'], ['cohorte',
 /** Una fila de la comparación: cómo está hoy cada becado que alguna vez entró al grupo. */
 function Tira({ x }: { x: Ret }) {
   const egresados = x.continuan - x.verde - x.amarillo - x.rojo, bajas = x.total - x.continuan
-  const partes: [string, number, string][] = [['v', x.verde, 'en regla'], ['a', x.amarillo, 'en seguimiento preventivo'], ['r', x.rojo, 'con alerta crítica'], ['b', egresados, 'egresados'], ['b', bajas, 'bajas']]
+  const partes: [string, number, string][] = [['v', x.verde, 'en regla'], ['a', x.amarillo, 'en seguimiento preventivo'], ['r', x.rojo, 'con alerta crítica'], ['b', egresados, 'egresados'], ['c', bajas, 'bajas']]
   return (
     <div className="tira" role="img" aria-label={partes.filter((p) => p[1]).map((p) => `${p[1]} ${p[2]}`).join(', ')}>
-      {partes.map(([c, n, t], i) => n > 0 && <i key={i} className={c} style={{ flex: n, opacity: i === 4 ? 0.55 : 1 }} title={`${n} ${t}`}>{n}</i>)}
+      {partes.map(([c, n, t], i) => n > 0 && <i key={i} className={c} style={{ flex: n }} title={`${n} ${t}`}>{n}</i>)}
     </div>
   )
 }
@@ -64,10 +64,10 @@ function Tablero() {
       return (
         <>
           <Encabezado titulo="Tablero de retención">
-            <Exportar nombre="retencion" titulo="Retención de becados" columnas={['Dimensión', 'Grupo', 'Becados', 'Continúan', 'Retención %', 'En regla', 'Preventivo', 'Crítico']}
+            <Exportar nombre="retencion" titulo="Retención de becados" columnas={['Dimensión', 'Grupo', 'Becados', 'Continúan', 'Retención %', 'En regla', 'Seguimiento preventivo', 'Alerta crítica']}
               filas={() => ret.map((x) => [x.dim, x.clave, x.total, x.continuan, x.pct, x.verde, x.amarillo, x.rojo])} />
           </Encabezado>
-          <div className="grilla" style={{ '--min': '210px', marginBottom: 20 } as any}>
+          <div className="grilla kpis" style={{ '--min': '190px', marginBottom: 20 } as any}>
             <Kpi icono="becados" tono="indigo" valor={suma('verde') + suma('amarillo') + suma('rojo')} texto="becados cursando hoy" />
             <Kpi icono="tendencia" valor={Math.round((100 * suma('continuan')) / (suma('total') || 1)) + ' %'} texto="retención general" />
             <Kpi icono="alertas" tono="rojo" valor={criticas} texto="alertas críticas abiertas" a="/alertas" rojo={criticas > 0} />
@@ -82,21 +82,22 @@ function Tablero() {
               ))}
             </div>
             <div className="leyenda">
-              <span><i style={{ background: 'var(--verde-luz)' }} />En regla</span><span><i style={{ background: 'var(--ambar-luz)' }} />Seguimiento preventivo</span>
-              <span><i style={{ background: 'var(--rojo-luz)' }} />Alerta crítica</span><span><i style={{ background: '#a3a9c0' }} />Egresados</span><span><i style={{ background: '#a3a9c0', opacity: 0.55 }} />Bajas y no renovados</span>
+              <span><i style={{ background: 'var(--verde)' }} />En regla</span><span><i style={{ background: 'var(--ambar-luz)' }} />Seguimiento preventivo</span>
+              <span><i style={{ background: 'var(--rojo)' }} />Alerta crítica</span><span><i style={{ background: 'var(--tinta-3)' }} />Egresados</span><span><i style={{ background: '#d5d9e6' }} />Bajas y no renovados</span>
             </div>
           </section>
 
-          <div className="dos">
-            <section className="panel liso">
-              <div style={{ padding: '18px 18px 0' }}><h2 style={{ marginBottom: 12 }}>Retención en detalle</h2><Pestanas opciones={DIM as any} valor={dim} cambiar={setDim} /></div>
+          <div className="pila" style={{ '--g': '20px' } as any}>
+            <details className="panel liso mas">
+              <summary>Retención en detalle</summary>
+              <div style={{ padding: '0 18px' }}><Pestanas opciones={DIM as any} valor={dim} cambiar={setDim} /></div>
               <Tabla filas={filas} clave={(x) => x.clave} vacio={<Vacio titulo="Sin datos" />} cols={[
                 { t: dim === 'anio' ? 'Año de cursada' : dim === 'cohorte' ? 'Cohorte' : 'Universidad', v: (x) => <b>{dim === 'anio' ? x.clave + '.º año' : x.clave}</b> },
                 { t: 'Becados', v: (x) => x.total, num: true }, { t: 'Continúan', v: (x) => x.continuan, num: true }, { t: 'Retención', v: (x) => x.pct + ' %', num: true },
-                { t: 'En regla', v: (x) => x.verde, num: true }, { t: 'Preventivo', v: (x) => x.amarillo, num: true }, { t: 'Crítico', v: (x) => x.rojo, num: true },
+                { t: 'En regla', v: (x) => x.verde, num: true }, { t: 'Seguimiento preventivo', v: (x) => x.amarillo, num: true }, { t: 'Alerta crítica', v: (x) => x.rojo, num: true },
               ]} />
-            </section>
-            <div className="pila">
+            </details>
+            <div className="grilla" style={{ '--min': '340px', '--g': '20px', alignItems: 'start' } as any}>
               <section className="panel pila">
                 <h2>Entrega de reportes</h2>
                 {d.periodos.map((p: any) => (
@@ -144,16 +145,16 @@ function Becados() {
           <div className="filtros">
             <Campo etiqueta="Nombre o DNI">{(p) => <input {...p} type="search" value={f.q} onChange={(ev) => setF({ ...f, q: ev.target.value })} />}</Campo>
             <Campo etiqueta="Universidad">{(p) => <select {...p} value={f.uni} onChange={(ev) => setF({ ...f, uni: ev.target.value })}><option value="">Todas</option>{unis.map((u) => <option key={u}>{u}</option>)}</select>}</Campo>
-            <Campo etiqueta="Semáforo">{(p) => <select {...p} value={f.riesgo} onChange={(ev) => setF({ ...f, riesgo: ev.target.value })}><option value="">Todos</option><option value="ROJO">Alerta crítica</option><option value="AMARILLO">Riesgo preventivo</option><option value="VERDE">En regla</option></select>}</Campo>
+            <Campo etiqueta="Semáforo">{(p) => <select {...p} value={f.riesgo} onChange={(ev) => setF({ ...f, riesgo: ev.target.value })}><option value="">Todos</option><option value="ROJO">Alerta crítica</option><option value="AMARILLO">Seguimiento preventivo</option><option value="VERDE">En regla</option></select>}</Campo>
             <Campo etiqueta="Situación">{(p) => <select {...p} value={f.estado} onChange={(ev) => setF({ ...f, estado: ev.target.value })}><option value="ACTIVOS">Cursando</option><option value="FUERA">Egresados y bajas</option><option value="TODOS">Todos</option></select>}</Campo>
           </div>
           <div className="panel liso">
             <Tabla filas={filas} clave={(x) => x.id} alAbrir={(x) => nav('/persona/' + x.scholar_id)} vacio={<Vacio titulo="Nadie coincide con esos filtros">Probá quitando alguno.</Vacio>} cols={[
               { t: 'Becado', v: (x) => <Persona nombre={x.full_name}>{x.career_name}</Persona> },
-              { t: 'Universidad', v: (x) => <>{x.university_name}<br /><span className="mini tenue">{x.study_year}.º año, cohorte {x.cohort_year}</span></> },
+              { t: 'Universidad', pc: true, v: (x) => <>{x.university_name}<br /><span className="mini tenue">{x.study_year}.º año, ingresó en {x.cohort_year}</span></> },
               { t: 'Situación', v: (x) => fuera(x) ? <Sello k={x.status} /> : <Riesgo n={x.risk_level} /> },
-              { t: 'Promedio', v: (x) => nota(x.gpa), num: true },
-              { t: 'Materias del año', v: (x) => x.last_report ? x.last_report.cursadas : '', num: true },
+              { t: 'Promedio', v: (x) => nota(x.gpa), num: true, pc: true },
+              { t: 'Materias del año', pc: true, v: (x) => x.last_report ? x.last_report.cursadas : '', num: true },
               { t: 'Alertas', v: (x) => x.open_alerts || '', num: true },
             ]} />
           </div>
@@ -175,31 +176,43 @@ function Alertas() {
   return (
     <Carga r={r}>{(lista) => {
       const filas = lista.filter((a) => !tipo || a.alert_type === tipo || a.severity === tipo || (tipo === 'SIN_PLAN' && a.severity === 'ROJO' && !a.plan_text))
+      const personas = [...filas.reduce((m, a) => m.set(a.scholar_id, [...(m.get(a.scholar_id) ?? []), a]), new Map<string, any[]>()).values()] as any[][]
       return (
         <>
           <Encabezado titulo="Alertas tempranas" bajada={`${lista.length} abiertas, las críticas primero`}>
             <button className="boton borde" disabled={ocupado} onClick={() => hacer(async () => { await db.rpc('verificar_atrasos'); r.recargar() }, 'Semáforos recalculados.')}>Buscar reportes vencidos</button>
           </Encabezado>
           <div className="filtros"><Campo etiqueta="Mostrar">{(p) => (
-            <select {...p} value={tipo} onChange={(ev) => setTipo(ev.target.value)}><option value="">Todas</option><option value="ROJO">Solo críticas</option><option value="AMARILLO">Solo preventivas</option><option value="SIN_PLAN">Críticas sin plan</option>
+            <select {...p} value={tipo} onChange={(ev) => setTipo(ev.target.value)}><option value="">Todas</option><option value="ROJO">Solo críticas</option><option value="AMARILLO">Solo seguimiento preventivo</option><option value="SIN_PLAN">Críticas sin plan</option>
               {Object.entries(ALERTAS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>)}</Campo></div>
-          <div className="panel liso">
-            <Tabla filas={filas} clave={(a) => a.id} vacio={<Vacio titulo="No hay alertas abiertas">Cuando un becado quede por debajo de un umbral, aparece acá.</Vacio>} cols={[
-              { t: 'Becado', v: (a) => <><Link to={'/persona/' + a.scholar_id}><b>{a.full_name}</b></Link><br /><span className="mini tenue">{a.university_name}, {a.study_year}.º año</span></> },
-              { t: 'Nivel', v: (a) => <Riesgo n={a.severity} /> },
-              { t: 'Motivo', v: (a) => <><b>{REGLAS[a.rule] ?? a.rule}</b><br /><span className="chico" style={{ whiteSpace: 'normal' }}>{a.detail}</span></> },
-              { t: 'Desde', v: (a) => <span style={{ whiteSpace: 'nowrap' }}>{dia(a.created_at)}</span> },
-              { t: 'Plan', v: (a) => a.plan_text
-                ? <button className="enlace chico" style={{ textAlign: 'left' }} onClick={() => setPlan(a)}>{a.plan_owner}<br /><span className="mini" style={{ color: diasHasta(a.plan_review_at) < 0 ? 'var(--rojo)' : 'var(--texto-2)', fontWeight: 400 }}>{diasHasta(a.plan_review_at) < 0 ? 'Revisión vencida el ' : 'Revisión el '}{dia(a.plan_review_at)}</span></button>
-                : <button className={'boton chico ' + (a.severity === 'ROJO' ? 'agua' : 'borde')} onClick={() => setPlan(a)}>{a.severity === 'ROJO' ? 'Abrir plan' : 'Seguimiento'}</button> },
-              { t: '', v: (a) => <button className="boton borde chico" onClick={() => { setRes(a); setNotaRes('') }}>Resolver</button> },
-            ]} />
+          {!filas.length && <div className="panel"><Vacio titulo="No hay alertas abiertas">Cuando un becado quede por debajo de un umbral, aparece acá.</Vacio></div>}
+          <div className="pila">
+            {personas.map((suyas) => {
+              const x = suyas[0]
+              return (
+                <section key={x.scholar_id} className="panel pila alertas-de" style={{ '--g': '10px' } as any}>
+                  <div className="fila entre"><div><h2><Link to={'/persona/' + x.scholar_id}>{x.full_name}</Link></h2><span className="chico tenue">{x.university_name}, {x.study_year}.º año</span></div>
+                    <Riesgo n={suyas.some((a) => a.severity === 'ROJO') ? 'ROJO' : 'AMARILLO'} /></div>
+                  <ul className="lista-alertas">{suyas.map((a) => (
+                    <li key={a.id} data-s={a.severity}>
+                      <div className="fila entre">
+                        <div className="crece"><b>{REGLAS[a.rule] ?? a.rule}</b><span>{a.detail}</span><span className="mini tenue">Desde el {diaCorto(a.created_at)}</span></div>
+                        <div className="fila" style={{ '--g': '8px' } as any}>
+                          <button className={'boton chico ' + (a.severity === 'ROJO' && !a.plan_text ? 'agua' : 'borde')} aria-label={(a.plan_text ? 'Ver plan: ' : a.severity === 'ROJO' ? 'Abrir plan: ' : 'Abrir seguimiento: ') + (REGLAS[a.rule] ?? a.rule)} onClick={() => setPlan(a)}>{a.plan_text ? 'Ver plan' : a.severity === 'ROJO' ? 'Abrir plan' : 'Abrir seguimiento'}</button>
+                          <button className="boton borde chico" aria-label={'Resolver: ' + (REGLAS[a.rule] ?? a.rule)} onClick={() => { setRes(a); setNotaRes('') }}>Resolver</button>
+                        </div>
+                      </div>
+                      {a.plan_text && <span className="mini" style={{ color: diasHasta(a.plan_review_at) < 0 ? 'var(--rojo)' : 'var(--texto-2)' }}>Lo lleva {a.plan_owner}. {diasHasta(a.plan_review_at) < 0 ? 'Revisión vencida el ' : 'Revisión el '}{diaCorto(a.plan_review_at)}.</span>}
+                    </li>))}</ul>
+                </section>
+              )
+            })}
           </div>
           {res && (
             <Dialogo titulo={'Resolver: ' + (REGLAS[res.rule] ?? res.rule)} cerrar={() => setRes(null)}>
               <form className="pila" onSubmit={(ev) => { ev.preventDefault(); hacer(async () => { await db.rpc('resolver_alerta', { p_id: res.id, p_note: notaRes }); setRes(null); r.recargar() }, 'Alerta resuelta.') }}>
                 <p><b>{res.full_name}.</b> {res.detail}</p>
-                <Campo etiqueta="¿Cómo se resolvió?" ayuda="Queda en el historial del legajo. La alerta no se vuelve a abrir por el mismo período.">{(p) => <textarea {...p} required value={notaRes} onChange={(ev) => setNotaRes(ev.target.value)} />}</Campo>
+                <Campo etiqueta="¿Cómo se resolvió?" ayuda="Queda en el historial del legajo.">{(p) => <textarea {...p} required value={notaRes} onChange={(ev) => setNotaRes(ev.target.value)} />}</Campo>
                 <button className="boton" disabled={ocupado}>Marcar como resuelta</button>
               </form>
             </Dialogo>
@@ -221,6 +234,7 @@ function Renovaciones() {
   const [anio, setAnio] = useState(String(new Date().getFullYear() + (new Date().getMonth() >= 6 ? 1 : 0)))
   const [ver, setVer] = useState<'PENDIENTES' | 'RESUELTAS'>('PENDIENTES')
   const [abierta, setAbierta] = useState<string | null>(null)
+  const [abrir, setAbrir] = useState(false)
   const [f, setF] = useState({ resolucion: 'RENOVADA', notas: '', excepcion: false, motivo: '' })
   const meta = cfg.datos?.[0]?.value?.materias_anuales ?? 10
   return (
@@ -232,11 +246,13 @@ function Renovaciones() {
       return (
         <>
           <Encabezado titulo="Renovaciones" bajada="Documentación, regularidad y resolución de cada becado.">
-            <form className="fila" onSubmit={(ev) => { ev.preventDefault(); hacer(async () => { const n = await db.rpc<number>('abrir_renovaciones', { p_year: Number(anio) }); r.recargar(); if (!n) throw new Error(`Ya estaban abiertas todas las renovaciones ${anio}.`) }, `Renovaciones ${anio} abiertas.`) }}>
+            <form className="fila" onSubmit={(ev) => { ev.preventDefault(); setAbrir(true) }}>
               <Campo etiqueta="Ciclo">{(p) => <input {...p} inputMode="numeric" value={anio} onChange={(ev) => setAnio(ev.target.value)} style={{ width: 96 }} />}</Campo>
               <button className="boton" disabled={ocupado} style={{ alignSelf: 'end' }}>Abrir renovaciones</button>
             </form>
           </Encabezado>
+          {abrir && <Confirmar titulo={`¿Abrir las renovaciones ${anio}?`} boton="Abrir y avisar" ok={`Renovaciones ${anio} abiertas.`} cerrar={() => setAbrir(false)}
+            accion={async () => { const n = await db.rpc<number>('abrir_renovaciones', { p_year: Number(anio) }); r.recargar(); setAbrir(false); if (!n) throw new Error(`Ya estaban abiertas todas las renovaciones ${anio}.`) }}><p>Cada becado activo recibe un aviso con la documentación que tiene que subir.</p></Confirmar>}
           <div className="fila entre" style={{ marginBottom: 4 }}>
             <Pestanas opciones={[['PENDIENTES', `Por resolver (${lista.filter((y) => !y.resolution).length})`], ['RESUELTAS', `Resueltas (${lista.filter((y) => y.resolution).length})`]]} valor={ver} cambiar={setVer} />
             <Exportar nombre="renovaciones" titulo="Renovaciones" columnas={['Nombre', 'DNI', 'Universidad', 'Año', 'Materias del año', 'Promedio', 'Regular', 'Documentos', 'Semáforo', 'Resolución', 'Automática', 'Carta de excepción', 'Notas']}
@@ -244,10 +260,10 @@ function Renovaciones() {
           </div>
           <div className="panel liso">
             <Tabla filas={filas} clave={(y) => y.id} alAbrir={(y) => { setAbierta(y.id); setF({ resolucion: 'RENOVADA', notas: '', excepcion: false, motivo: '' }) }}
-              vacio={<Vacio titulo={ver === 'PENDIENTES' ? 'No hay renovaciones por resolver' : 'Todavía no hay renovaciones resueltas'}>{lista.length === 0 && 'Abrí el ciclo con el botón de arriba para generar el checklist de cada becado.'}</Vacio>} cols={[
+              vacio={<Vacio titulo={ver === 'PENDIENTES' ? 'No hay renovaciones por resolver' : 'Todavía no hay renovaciones resueltas'}>{lista.length === 0 && 'Abrí el ciclo con el botón de arriba.'}</Vacio>} cols={[
               { t: 'Becado', v: (y) => <Persona nombre={y.full_name}>{y.university_name}, {y.study_year}.º año</Persona> },
-              { t: 'Materias del año', v: (y) => y.cursadas == null ? 'Sin dato' : `${y.cursadas} de ${meta}`, num: true },
-              { t: 'Promedio', v: (y) => nota(y.gpa), num: true },
+              { t: 'Materias del año', pc: true, v: (y) => y.cursadas == null ? 'Sin dato' : `${y.cursadas} de ${meta}`, num: true },
+              { t: 'Promedio', pc: true, v: (y) => nota(y.gpa), num: true },
               { t: 'Regularidad', v: (y) => y.is_regular == null || !y.regular_confirmed_at ? <Sello>Sin confirmar</Sello> : <Sello k={y.is_regular ? 'APROBADO' : 'RECHAZADO'}>{y.is_regular ? 'Regular' : 'No regular'}</Sello> },
               { t: 'Documentos', v: (y) => y.automatic ? 'No requiere' : `${docsOk(y)} de ${y.documents.length}`, num: true },
               { t: 'Semáforo', v: (y) => <Riesgo n={y.risk_level} /> },
@@ -284,7 +300,7 @@ function Renovaciones() {
                       <div className="opciones">{RESOLUCIONES.map(([k, t]) => (
                         <label key={k} className="opcion"><input type="radio" name="res" checked={f.resolucion === k} onChange={() => setF({ ...f, resolucion: k, excepcion: k === 'RENOVADA_CON_CONDICION' && f.excepcion })} />{t}</label>))}</div>
                     </fieldset>
-                    {f.resolucion === 'RENOVADA' && !(cumple.docs && cumple.regular && cumple.riesgo) && <p className="nota ambar">Todavía no cumple los tres requisitos. Podés renovar con condición o esperar a que se completen.</p>}
+                    {f.resolucion === 'RENOVADA' && !(cumple.docs && cumple.regular && cumple.riesgo) && <p className="nota ambar">Todavía no cumple los tres requisitos. Podés renovar con condición.</p>}
                     {f.resolucion !== 'RENOVADA' && <Campo etiqueta={f.resolucion === 'RENOVADA_CON_CONDICION' ? 'Condición' : 'Motivo'} ayuda="La persona lo lee en su aviso.">{(p) => <textarea {...p} required value={f.notas} onChange={(ev) => setF({ ...f, notas: ev.target.value })} />}</Campo>}
                     {f.resolucion === 'RENOVADA_CON_CONDICION' && (
                       <>
@@ -307,6 +323,7 @@ function Renovaciones() {
 // ------------------------------------------------------------------ Migración histórica (7.3)
 const COLUMNAS = ['nombre', 'dni', 'cuil', 'email', 'telefono', 'domicilio', 'localidad', 'escuela', 'universidad', 'carrera', 'cohorte', 'anio_cursada', 'porcentaje', 'promedio', 'materias_total',
   'materias_cuatrimestre', 'regular', 'historial', 'apoyo_psicosocial', 'alerta_socioeconomica', 'tutor_email', 'voluntario_email']
+const OBLIGATORIAS = ['nombre', 'dni', 'cuil', 'email', 'universidad', 'carrera', 'cohorte', 'anio_cursada']
 const EJEMPLO = ['Ana Ejemplo', '40111222', '27401112226', 'ana@correo.test', '11 5555-0000', 'Calle 123', 'Lanús', 'Escuela N.º 1', 'UADE', 'Contador Público', '2025', '2', '100', '7,5', '13', '4', 'si', '', 'no', 'no', 'tutor@demo.test', 'pastoral@demo.test']
 const ALIAS: Record<string, string> = { nombre_y_apellido: 'nombre', apellido_y_nombre: 'nombre', correo: 'email', mail: 'email', e_mail: 'email', correo_electronico: 'email', ano_cursada: 'anio_cursada',
   ano_de_cursada: 'anio_cursada', anio: 'anio_cursada', ano: 'anio_cursada', beca: 'porcentaje', porcentaje_beca: 'porcentaje', porcentaje_de_beca: 'porcentaje', direccion: 'domicilio', celular: 'telefono', colegio: 'escuela' }
@@ -315,7 +332,7 @@ function Importar() {
   const { hacer, ocupado } = usarAccion()
   const [filas, setFilas] = useState<Fila[] | null>(null)
   const [res, setRes] = useState<any[] | null>(null)
-  const faltan = useMemo(() => (filas?.length ? ['nombre', 'dni', 'cuil', 'email', 'universidad', 'carrera', 'cohorte', 'anio_cursada'].filter((c) => !(c in filas[0])) : []), [filas])
+  const faltan = useMemo(() => (filas?.length ? OBLIGATORIAS.filter((c) => !(c in filas[0])) : []), [filas])
   const leer = (archivo?: File) => archivo && hacer(async () => {
     const leidas = await leerPlanilla(archivo)
     setRes(null); setFilas(leidas.map((f) => Object.fromEntries(Object.entries(f).map(([k, v]) => [ALIAS[k] ?? k, v]))))
@@ -326,12 +343,15 @@ function Importar() {
       <div className="pila" style={{ maxWidth: 860 }}>
         <section className="panel pila">
           <h2>1. Prepará la planilla</h2>
-          <p className="chico tenue">Usá una fila por becado, con estos encabezados. Los obligatorios son nombre, dni, cuil, email, universidad, carrera, cohorte y anio_cursada.</p>
-          <p className="mini" style={{ overflowWrap: 'anywhere' }}>{COLUMNAS.join(', ')}</p>
+          <p className="tenue">Descargá la plantilla y completala, con una fila por becado.</p>
           <div className="fila">
             <button className="boton borde chico" onClick={() => hacer(() => exportar('xlsx', 'plantilla-becados', '', COLUMNAS, [EJEMPLO]))}>Descargar plantilla Excel</button>
             <button className="boton borde chico" onClick={() => hacer(() => exportar('csv', 'plantilla-becados', '', COLUMNAS, [EJEMPLO]))}>Descargar plantilla CSV</button>
           </div>
+          <details className="mas"><summary>Ver las columnas</summary>
+            <p className="chico"><b>Obligatorias:</b> {OBLIGATORIAS.join(', ')}.</p>
+            <p className="chico" style={{ overflowWrap: 'anywhere', marginTop: 6 }}><b>Opcionales:</b> {COLUMNAS.filter((c) => !OBLIGATORIAS.includes(c)).join(', ')}.</p>
+          </details>
         </section>
         <section className="panel pila">
           <h2>2. Subí el archivo</h2>

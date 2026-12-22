@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ALERTAS, CAMBIOS, CANALES, dia, diaHora, e, enDias, fechaHora, hoyISO, EMPLEOS, INTERVENCIONES, MOTIVOS, NACIONALIDADES, nota, pesos, REGLAS, ROLES, SECUNDARIO, VIVIENDAS } from '../lib/formato'
+import { ALERTAS, CAMBIOS, CANALES, dia, diaCorto, diaHora, e, enDias, fechaHora, hoyISO, EMPLEOS, INTERVENCIONES, leerMonto, MOTIVOS, NACIONALIDADES, nota, pesos, REGLAS, ROLES, SECUNDARIO, VIVIENDAS } from '../lib/formato'
 import { usarSesion } from '../sesion'
-import { Campo, Carga, Datos, Dialogo, Documentos, Encabezado, Medidor, Pestanas, Riesgo, Sello, Tabla, usarAccion, usarDatos, Vacio } from '../ui'
+import { Campo, Carga, Confirmar, Datos, Dialogo, Documentos, Encabezado, Medidor, Pestanas, Riesgo, Sello, Tabla, usarAccion, usarDatos, Vacio } from '../ui'
 import { FORMATOS, TAMANO_MAX } from '../lib/backend'
 import { cartaExcepcion } from '../lib/carta'
 
@@ -65,7 +65,7 @@ function Resumen({ d, recargar, irA }: { d: any; recargar: () => void; irA: (t: 
       <div className="pila">
         {b && (
           <section className="panel pila">
-            <div className="titular"><Riesgo n={b.risk_level} grande /><div><h2>{e(b.risk_level)}</h2><p className="tenue chico" style={{ marginTop: 4 }}>{b.career_name}, {b.study_year}.º año. {b.university_name}, cohorte {b.cohort_year}.</p></div></div>
+            <div className="titular"><Riesgo n={b.risk_level} grande /><div><h2>{e(b.risk_level)}</h2><p className="tenue chico" style={{ marginTop: 4 }}>{b.career_name}, {b.study_year}.º año. {b.university_name}, ingresó en {b.cohort_year}.</p></div></div>
             {abiertas.length ? (
               <ul className="lista-alertas">{abiertas.map((x: any) => (
                 <li key={x.id} data-s={x.severity}><b>{REGLAS[x.rule] ?? x.rule} <span className="tenue" style={{ fontWeight: 400 }}>({ALERTAS[x.alert_type].toLowerCase()}, desde el {dia(x.created_at)})</span></b><span>{x.detail}</span>
@@ -130,7 +130,7 @@ function Resumen({ d, recargar, irA }: { d: any; recargar: () => void; irA: (t: 
         <Dialogo titulo={'Resolver: ' + (REGLAS[res.rule] ?? res.rule)} cerrar={() => setRes(null)}>
           <form className="pila" onSubmit={(ev) => { ev.preventDefault(); hacer(async () => { await db.rpc('resolver_alerta', { p_id: res.id, p_note: notaRes }); setRes(null); recargar() }, 'Alerta resuelta.') }}>
             <p>{res.detail}</p>
-            <Campo etiqueta="¿Cómo se resolvió?" ayuda="Queda en el historial. La alerta no se vuelve a abrir por el mismo período.">{(q) => <textarea {...q} required value={notaRes} onChange={(ev) => setNotaRes(ev.target.value)} />}</Campo>
+            <Campo etiqueta="¿Cómo se resolvió?" ayuda="Queda en el historial del legajo.">{(q) => <textarea {...q} required value={notaRes} onChange={(ev) => setNotaRes(ev.target.value)} />}</Campo>
             <button className="boton" disabled={ocupado}>Marcar como resuelta</button>
           </form>
         </Dialogo>
@@ -143,7 +143,7 @@ function Resumen({ d, recargar, irA }: { d: any; recargar: () => void; irA: (t: 
             <fieldset className="campo"><legend className="titulo">¿Qué pasó?</legend>
               <div className="pila" style={{ '--g': '8px' } as any}>{([['EGRESADO', 'Egresó: terminó la carrera'], ['BAJA_ABANDONO', 'Abandonó la carrera o dejó la beca']] as const).map(([k, t]) => (
                 <label key={k} className="opcion"><input type="radio" name="cierre" checked={cierre.status === k} onChange={() => setCierre({ ...cierre, status: k })} />{t}</label>))}</div></fieldset>
-            <Campo etiqueta="Nota" ayuda="Fecha y motivo. Queda en el legajo. La beca sale del seguimiento y sus alertas se cierran.">{(q) => <textarea {...q} required minLength={5} value={cierre.nota} onChange={(ev) => setCierre({ ...cierre, nota: ev.target.value })} />}</Campo>
+            <Campo etiqueta="Nota" ayuda="Fecha y motivo. Queda en el legajo.">{(q) => <textarea {...q} required minLength={5} value={cierre.nota} onChange={(ev) => setCierre({ ...cierre, nota: ev.target.value })} />}</Campo>
             <p className="nota ambar">No se puede deshacer desde la aplicación.</p>
             <button className={'boton' + (cierre.status === 'BAJA_ABANDONO' ? ' peligro' : '')} disabled={ocupado}>{cierre.status === 'EGRESADO' ? 'Registrar egreso' : 'Registrar baja'}</button>
           </form>
@@ -200,6 +200,7 @@ function Postulacion({ d, recargar }: { d: any; recargar: () => void }) {
   const { db } = usarSesion()
   const { hacer, ocupado } = usarAccion()
   const [n, setN] = useState(0)
+  const [cierra, setCierra] = useState(false)
   const a = d.postulaciones[n] ?? d.postulaciones[0]
   const per = a.personal_json ?? {}, edu = a.edu_data_json ?? {}, soc = a.initial_socio_json ?? {}
   const perCapita = soc.income != null && soc.household_size ? soc.income / soc.household_size : null
@@ -210,12 +211,14 @@ function Postulacion({ d, recargar }: { d: any; recargar: () => void }) {
       {sinCupo && (
         <div className="panel pila" style={{ borderColor: 'var(--ambar-luz)' }}>
           <h2>Aprobó el ingreso, pero no hay cupo</h2>
-          <p className="chico">La convocatoria ya cubrió sus {a.scholarship_quota} becas. Podés ampliar el cupo en Convocatorias y adjudicarle la beca, o cerrar el caso.</p>
+          <p className="chico">La convocatoria ya cubrió sus {a.scholarship_quota} becas. Podés ampliar el cupo o cerrar el caso.</p>
           <div className="fila">
             <button className="boton agua" disabled={ocupado} onClick={() => hacer(async () => { await db.rpc('resolver_sin_cupo', { p_app: a.id, p_adjudicar: true }); recargar() }, 'Beca adjudicada.')}>Adjudicar la beca</button>
-            <button className="boton peligro" disabled={ocupado} onClick={() => hacer(async () => { await db.rpc('resolver_sin_cupo', { p_app: a.id, p_adjudicar: false }); recargar() }, 'Caso cerrado sin cupo.')}>Cerrar sin beca</button>
+            <button className="boton peligro" disabled={ocupado} onClick={() => setCierra(true)}>Cerrar sin beca</button>
             <Link className="boton borde" to="/convocatorias">Ir a Convocatorias</Link>
           </div>
+          {cierra && <Confirmar titulo="¿Cerrar sin beca?" boton="Cerrar sin beca" peligro ok="Caso cerrado sin cupo." cerrar={() => setCierra(false)} accion={async () => { await db.rpc('resolver_sin_cupo', { p_app: a.id, p_adjudicar: false }); recargar() }}>
+            <p>{d.persona.full_name} recibe el aviso de que ya no quedaban becas. No se puede deshacer.</p></Confirmar>}
         </div>
       )}
       <div className="grilla" style={{ '--min': '340px', alignItems: 'start' } as any}>
@@ -224,7 +227,7 @@ function Postulacion({ d, recargar }: { d: any; recargar: () => void }) {
           <Datos pares={[['Convocatoria', `${a.university_name}, ingreso ${a.year}`], ['Carrera', a.career_name], ['Enviada', a.submitted_at ? dia(a.submitted_at) : 'Sin enviar'],
             ['Declaración jurada', a.sworn_at ? 'Aceptada el ' + dia(a.sworn_at) : 'Pendiente'], ['Canal de llegada', a.referral_partner ?? CANALES[a.referral_channel]],
             ['Nacimiento', per.birth_date ? dia(per.birth_date) : null], ['Nacionalidad', NACIONALIDADES[per.nationality]], ['Localidad', a.locality_name],
-            ['Escuela', edu.school], ['Promedio', edu.average], ['Secundario', SECUNDARIO[edu.secondary_status]], ['Sanciones', edu.sanctions == null ? null : edu.sanctions ? 'Sí' : 'No'],
+            ['Escuela', edu.school], ['Promedio', edu.average && nota(leerMonto(edu.average))], ['Secundario', SECUNDARIO[edu.secondary_status]], ['Sanciones', edu.sanctions == null ? null : edu.sanctions ? 'Sí' : 'No'],
             ['Personas en el hogar', soc.household_size], ['Ingresos del hogar', soc.income == null ? null : pesos(soc.income)], ['Gastos del hogar', soc.expenses == null ? null : pesos(soc.expenses)],
             ['Ingreso por integrante', perCapita == null ? null : <>{pesos(perCapita)} <span className="tenue">(tope {pesos(a.tope_per_capita)})</span></>], ['Trabajo principal', EMPLEOS[soc.employment] ?? soc.employment]]} />
           {(soc.members ?? []).length > 0 && <p className="chico tenue">Conviven: {soc.members.map((m: any) => [m.relation, m.age && m.age + ' años', m.occupation].filter(Boolean).join(', ')).join('; ')}.</p>}
@@ -298,7 +301,7 @@ export function EvaluacionSocio({ a, recargar }: { a: any; recargar: () => void 
             </tbody>
           </table>
         </div>
-        <p className="mini tenue">Se marcan las diferencias mayores a la tolerancia configurada. Con ingresos inconsistentes el sistema nunca sugiere «becable» en forma directa.</p>
+        <p className="mini tenue">En color, las diferencias mayores a la tolerancia.</p>
         {nos?.members?.length > 0 && <p className="chico"><b>Nosis, por CUIL:</b> {nos.members.map((m: any) => `${m.cuil}: ${pesos(m.income)}${m.credit_status ? ', situación ' + m.credit_status : ''}${m.assets ? ', ' + m.assets.toLowerCase() : ''}`).join('. ')}.</p>}
         {!nos && <p className="nota ambar">Todavía no se cargó el informe Nosis de este hogar.</p>}
         <div className="fila" style={{ '--g': '8px' } as any}>
@@ -325,7 +328,7 @@ export function EvaluacionSocio({ a, recargar }: { a: any; recargar: () => void 
       <div className="pila">
         {s.score != null && (
           <div className="pila" style={{ '--g': '10px' } as any}>
-            <div className="fila entre"><h3>Tabulación sugerida</h3><span className="cifra" style={{ fontSize: 'var(--t-2xl)', color: 'var(--tinta)' }}>{s.score}<span className="chico tenue"> de 100</span></span></div>
+            <div className="fila entre"><h3>Puntaje sugerido</h3><span className="cifra" style={{ fontSize: 'var(--t-2xl)', color: 'var(--tinta)' }}>{s.score}<span className="chico tenue"> de 100</span></span></div>
             {Object.entries(s.score_detail ?? {}).map(([k, v]) => <div key={k} className="meta"><div><span style={{ textTransform: 'capitalize' }}>{k}</span><b>{String(v)}</b></div><Medidor valor={Number(v)} meta={100} /></div>)}
             <p className="chico">Sugerencia del sistema: <Sello k={s.suggested_verdict} /></p>
           </div>
@@ -344,7 +347,7 @@ export function EvaluacionSocio({ a, recargar }: { a: any; recargar: () => void 
         )}
         {a.status === 'DICTAMEN_BECABLE' && (
           <div className="pila" style={{ '--g': '8px' } as any}>
-            <p className="chico">Con dictamen becable y todos los documentos aprobados, pasa a rendir el ingreso.</p>
+            <p className="chico">Con todos los documentos aprobados, pasa a rendir el ingreso.</p>
             <div><button className="boton agua" disabled={ocupado} onClick={() => hacer(async () => { await db.rpc('derivar_a_universidad', { p_app: a.id }); recargar() }, 'Derivado a la universidad.')}>Derivar al ingreso</button></div>
           </div>
         )}
@@ -363,7 +366,7 @@ function Seguimiento({ d }: { d: any }) {
       <section className="panel liso">
         <h2 style={{ padding: '18px 18px 12px' }}>Reportes del becado</h2>
         <Tabla filas={b.followups} clave={(f: any) => f.id} vacio={<Vacio titulo="Todavía no envió reportes" />} cols={[
-          { t: 'Período', v: (f: any) => <><b>{f.period_name}</b><br /><span className="mini tenue">{dia(f.created_at)}</span></> },
+          { t: 'Período', v: (f: any) => <><b>{f.period_name}</b><br /><span className="mini tenue">{diaCorto(f.created_at)}</span></> },
           { t: 'Asistencia', v: (f: any) => f.attendance_pct + ' %', num: true }, { t: 'Promedio', v: (f: any) => nota(f.gpa_partial), num: true },
           { t: 'Materias', v: (f: any) => `${f.subjects_passed} aprob., ${f.subjects_in_progress} en curso`, num: true },
           { t: 'Se evalúa', v: (f: any) => f.academic_self_rating + ' de 5', num: true },

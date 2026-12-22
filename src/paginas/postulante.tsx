@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, Route, Routes } from 'react-router-dom'
 import QRCode from 'qrcode'
-import { AREAS, CANALES, dia, diaHora, DOCS, EMPLEOS, MOTIVOS, NACIONALIDADES, pesos, primerNombre, SECUNDARIO } from '../lib/formato'
+import { AREAS, CANALES, cuilValido, dia, diaHora, DOCS, EMPLEOS, fueraDe, leerMonto, montoMal, MOTIVOS_PERSONA, NACIONALIDADES, nota, pesos, primerNombre, QUE_HACER, SECUNDARIO } from '../lib/formato'
 import { usarSesion } from '../sesion'
-import { Campo, Carga, Datos, Dialogo, Documentos, Encabezado, Escala, Sello, SiNo, usarAccion, usarBorrador, usarDatos, Vacio } from '../ui'
+import { Campo, Carga, Confirmar, Datos, Dialogo, Documentos, Encabezado, Escala, Form, Grupo, Monto, Sello, SiNo, usarAccion, usarBorrador, usarDatos, Vacio } from '../ui'
 import { Icono } from '../iconos'
 
 type P = { d: any; recargar: () => void }
@@ -52,11 +52,10 @@ function Estado({ d }: { d: any }) {
   const [actual, corte] = PASO[a.status] ?? [0, false]
   const faltan = d.documents.filter((x: any) => x.status === 'PENDIENTE' || x.status === 'RECHAZADO')
   const aprobados = d.documents.filter((x: any) => x.status === 'APROBADO').length
-  const motivo = a.rejection_reason ? MOTIVOS[a.rejection_reason] : ''
   const pasos: { t: string; c: string; i: string; ahora: React.ReactNode; hecho: React.ReactNode; accion?: [string, string][] }[] = [
     { t: 'Postulación y test de lectura', c: 'Postulación', i: 'formulario', ahora: 'Completá el formulario y el test. Podés hacerlo en varias veces.',
       hecho: `Enviada el ${dia(a.submitted_at)}.${d.test?.score != null ? ` Test de lectura: ${d.test.score} %.` : ''}`, accion: [['/postulacion', 'Seguir con mi postulación']] },
-    { t: 'Documentos y reserva de charla', c: 'Documentos', i: 'carpeta', ahora: 'Superaste el pre-filtro. Subí tus documentos y reservá la charla.',
+    { t: 'Documentos y reserva de charla', c: 'Documentos', i: 'carpeta', ahora: '¡Pasaste la primera etapa! Subí tus documentos y reservá la charla.',
       hecho: `${aprobados} de ${d.documents.length} documentos aprobados.${faltan.length ? ` Te falta subir o corregir ${faltan.length}.` : ''}`, accion: [['/documentos', 'Subir documentos'], ['/charla', 'Reservar charla']] },
     { t: 'Charla informativa', c: 'Charla', i: 'calendario', ahora: d.session ? `Te esperamos el ${diaHora(d.session.starts_at)}. Lugar: ${d.session.place}. Llevá tu código QR.` : '',
       hecho: d.session?.checked_in_at ? `Asististe el ${dia(d.session.checked_in_at)}.` : 'Asistencia registrada.', accion: [['/charla', 'Ver mi código QR']] },
@@ -81,7 +80,7 @@ function Estado({ d }: { d: any }) {
               return <li key={p.t} data-e={estado} aria-current={estado === 'ahora' ? 'step' : undefined}><span className="ficha-i"><Icono n={estado === 'hecho' ? 'listo' : p.i} t={22} /></span><b>{p.c}</b></li>
             })}
           </ol>
-          {corte && <p className="nota rojo"><b>Tu postulación no continúa.</b> {motivo} {['FUERA_RADIO_GEOGRAFICO', 'LECTOCOMPRENSION', 'ADEUDA_MATERIAS', 'INCOMPATIBILIDAD_CARRERA', 'NO_ASISTIO_CHARLA', 'NO_APROBO_INGRESO', 'SIN_CUPO'].includes(a.rejection_reason) && 'Guardamos tus datos para avisarte de la próxima convocatoria.'}</p>}
+          {corte && <p className="nota rojo"><b>Tu postulación no continúa.</b> {MOTIVOS_PERSONA[a.rejection_reason]} {QUE_HACER(a.rejection_reason)}</p>}
           {!corte && pasos[actual] && (
             <section className="panel pila ahora" style={{ '--g': '10px' } as any}>
               <span className="mini tenue">Paso {actual + 1} de 5</span>
@@ -91,28 +90,28 @@ function Estado({ d }: { d: any }) {
             </section>
           )}
           {actual > 0 && (
-            <section className="panel pila" style={{ '--g': '12px' } as any}>
-              <h2>Lo que ya hiciste</h2>
+            <details className="panel mas">
+              <summary>Lo que ya hiciste</summary>
               <ul className="hechos">{pasos.slice(0, Math.min(actual, 5)).map((p) => <li key={p.t}><span className="ficha-i"><Icono n="listo" t={16} /></span><div><b>{p.t}</b><span>{p.hecho}</span></div></li>)}</ul>
-            </section>
+            </details>
           )}
         </div>
         <div className="pila">
-          {habilitado(d) && (
+          {habilitado(d) && !corte && (faltan.length > 0 || (d.test?.workshop && !d.test.workshop_attended)) && (
             <div className="panel pila" style={{ '--g': '10px' } as any}>
-              <h2>Pendientes con la Fundación</h2>
-              {faltan.length ? (
+              <h2>Te falta</h2>
+              {faltan.length > 0 && (
                 <>
                   <ul className="chico pila" style={{ '--g': '4px' } as any}>{faltan.map((x: any) => <li key={x.id}>{DOCS[x.doc_type] ?? x.doc_type}{x.status === 'RECHAZADO' && <span className="tenue"> (para corregir)</span>}</li>)}</ul>
                   <div><Link className="boton borde chico" to="/documentos">Ir a documentos</Link></div>
                 </>
-              ) : <p className="chico tenue">No tenés documentación pendiente.</p>}
+              )}
               {d.test?.workshop && !d.test.workshop_attended && <p className="nota">Te anotamos en el taller de lectura y escritura. Te avisamos la fecha por acá.</p>}
             </div>
           )}
           {d.university && (
             <div className="panel pila" style={{ '--g': '10px' } as any}>
-              <h2>Pendientes con la universidad</h2>
+              <h2>En la universidad</h2>
               <Datos pares={[...CHECK.map(([k, t]) => [t, d.university.checklist?.[k] ? 'Recibido' : 'Falta'] as [string, string]),
                 ['N.º de trámite', d.university.checklist?.tramite || 'Sin asignar']]} />
               {d.university.missing && <p className="nota ambar">{d.university.missing}</p>}
@@ -144,7 +143,6 @@ function Postulacion({ d, recargar }: P) {
 
 function Inicio({ recargar }: { recargar: () => void }) {
   const { db } = usarSesion()
-  const { hacer, ocupado } = usarAccion()
   const r = usarDatos(async () => ({
     conv: await db.rpc<any[]>('convocatorias_publicas'),
     carreras: await db.listar<any>('universities_careers', { eq: { active: true }, orden: 'career_name' }),
@@ -159,12 +157,9 @@ function Inicio({ recargar }: { recargar: () => void }) {
         const lista = carreras.filter((k: any) => k.university_id === c?.university_id)
         const elegida = lista.find((k: any) => k.id === f.carrera)
         return (
-          <form className="panel pila" style={{ maxWidth: 680 }} onSubmit={(ev) => {
-            ev.preventDefault()
-            hacer(async () => { await db.rpc('iniciar_postulacion', { p_convocation: f.conv, p_career: f.carrera, p_channel: f.canal, p_partner: f.canal === 'ALIADO' ? f.aliado : null }); recargar() })
-          }}>
-            <fieldset className="campo">
-              <legend className="titulo">Universidad</legend>
+          <Form className="panel pila" style={{ maxWidth: 680 }}
+            enviar={async () => { await db.rpc('iniciar_postulacion', { p_convocation: f.conv, p_career: f.carrera, p_channel: f.canal, p_partner: f.canal === 'ALIADO' ? f.aliado : null }); recargar() }}>{(ocupado) => <>
+            <Grupo etiqueta="Universidad" n="conv">
               <div className="opciones">
                 {conv.map((x) => (
                   <label key={x.id} className="opcion">
@@ -173,27 +168,27 @@ function Inicio({ recargar }: { recargar: () => void }) {
                   </label>
                 ))}
               </div>
-            </fieldset>
+            </Grupo>
             <Campo etiqueta="Carrera" ayuda={c ? undefined : 'Primero elegí la universidad.'}>{(p) => (
               <select {...p} required disabled={!c} value={f.carrera} onChange={(ev) => setF({ ...f, carrera: ev.target.value })}>
                 <option value="">Elegí una carrera</option>
                 {lista.map((k: any) => <option key={k.id} value={k.id}>{k.career_name}{k.is_compatible ? '' : ' (hoy sin beca)'}</option>)}
               </select>)}</Campo>
-            {elegida && !elegida.is_compatible && <p className="nota ambar">Esta carrera hoy no tiene beca en el programa. Podés elegir otra. Si seguís con esta, tu postulación queda registrada para avisarte si se suma.</p>}
+            {elegida && !elegida.is_compatible && <p className="nota ambar">Esta carrera hoy no tiene beca. Si seguís, te avisamos si se suma.</p>}
             <Campo etiqueta="¿Cómo te enteraste de la beca?">{(p) => (
               <select {...p} required value={f.canal} onChange={(ev) => setF({ ...f, canal: ev.target.value })}>
                 <option value="">Elegí una opción</option>
                 {Object.entries(CANALES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
               </select>)}</Campo>
             {f.canal === 'ALIADO' && (
-              <Campo etiqueta="¿Qué escuela o institución te lo contó?" ayuda="Si no está en la lista, volvé atrás y elegí “Otro”.">{(p) => (
+              <Campo etiqueta="¿Qué escuela o institución te lo contó?" ayuda="Si no está en la lista, elegí “Otro” arriba.">{(p) => (
                 <select {...p} required value={f.aliado} onChange={(ev) => setF({ ...f, aliado: ev.target.value })}>
                   <option value="">Elegí una institución</option>
                   {aliados.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
                 </select>)}</Campo>
             )}
             <div><button className="boton agua" disabled={ocupado}>Empezar la postulación</button></div>
-          </form>
+          </>}</Form>
         )
       }}</Carga>
     </>
@@ -203,7 +198,6 @@ function Inicio({ recargar }: { recargar: () => void }) {
 const SECCIONES = ['Tus datos', 'Tus estudios', 'Tu hogar', 'Test de lectura', 'Enviar']
 function Formulario({ d, recargar }: P) {
   const { db } = usarSesion()
-  const { hacer, ocupado } = usarAccion()
   const a = d.application
   const completo = [!!a.personal?.dni, a.education?.school != null, a.socio?.household_size != null, !!d.test?.taken_at]
   const [paso, setPaso] = useState(() => { const i = completo.indexOf(false); return i < 0 ? 4 : i })
@@ -212,102 +206,120 @@ function Formulario({ d, recargar }: P) {
     address: a.personal?.address ?? '', locality_id: a.personal?.locality_id ?? '',
     school: a.education?.school ?? '', average: a.education?.average ?? '', sanctions: (a.education?.sanctions ?? null) as boolean | null, secondary_status: a.education?.secondary_status ?? '',
     household_size: a.socio?.household_size ?? '', income: a.socio?.income ?? '', expenses: a.socio?.expenses ?? '', employment: a.socio?.employment ?? '',
-    members: (a.socio?.members ?? [{ relation: '', age: '', occupation: '', cuil: '' }]) as { relation: string; age: string; occupation: string; cuil: string }[],
+    members: (a.socio?.members ?? []) as { relation: string; age: string; occupation: string; cuil: string }[],
   })
   const { v } = b
   const loc = usarDatos(() => db.listar<any>('localities', { orden: 'name' }))
   const zonas = useMemo(() => [...new Set((loc.datos ?? []).map((l) => l.zone))].sort(), [loc.datos])
   const texto = (k: keyof typeof v) => ({ value: v[k] as string, onChange: (ev: { target: { value: string } }) => b.cambiar({ [k]: ev.target.value } as any) })
-  const guardar = (seccion: string, datos: object) => hacer(async () => { await db.rpc('guardar_postulacion', { p_seccion: seccion, p: datos }); recargar(); setPaso((p) => p + 1) }, 'Sección guardada.')
+  const guardar = async (seccion: string, datos: object) => { await db.rpc('guardar_postulacion', { p_seccion: seccion, p: datos }); recargar(); setPaso((p) => p + 1) }
+  const titulo = useRef<HTMLHeadingElement>(null), primera = useRef(true)
+  useEffect(() => { if (primera.current) { primera.current = false; return } window.scrollTo(0, 0); titulo.current?.focus({ preventScroll: true }) }, [paso])
   const [declaro, setDeclaro] = useState(false)
   const miembro = (i: number, p: object) => b.cambiar({ members: v.members.map((m, j) => (j === i ? { ...m, ...p } : m)) })
 
   return (
     <>
-      <Encabezado titulo="Tu postulación" bajada={<>{d.career_name} en {d.convocation.university_name}. Paso {paso + 1} de 5: {SECCIONES[paso].toLowerCase()}.</>} />
+      <Encabezado titulo="Tu postulación" bajada={<>{d.career_name} en {d.convocation.university_name}.</>} />
+      <h2 ref={titulo} tabIndex={-1} className="paso-n"><span>Paso {paso + 1} de 5:</span> {SECCIONES[paso]}</h2>
       <div className="pasos" aria-hidden="true">{SECCIONES.map((s, i) => <i key={s} className={i <= paso ? 'ya' : ''} />)}</div>
       <div className="pila" style={{ maxWidth: 720 }}>
-        {b.hora && paso < 3 && <p className="mini tenue">Lo que escribís queda guardado en este dispositivo{b.hora !== 'antes' && ` (${b.hora})`}. Al tocar “Guardar y seguir” se guarda en tu cuenta.</p>}
+        {b.hora && paso < 3 && <p className="mini tenue">Se guarda mientras escribís.</p>}
 
         {paso === 0 && (
-          <form className="panel pila" onSubmit={(ev) => { ev.preventDefault(); guardar('personal', { dni: v.dni, cuil: v.cuil, phone: v.phone, birth_date: v.birth_date, nationality: v.nationality, address: v.address, locality_id: v.locality_id }) }}>
-            <h2>Tus datos</h2>
+          <Form key="personal" className="panel pila" ok="Sección guardada."
+            enviar={() => guardar('personal', { dni: v.dni, cuil: v.cuil, phone: v.phone, birth_date: v.birth_date, nationality: v.nationality, address: v.address, locality_id: v.locality_id })}
+            revisar={() => {
+              const dni = v.dni.replace(/\D/g, ''), cuil = v.cuil.replace(/\D/g, '')
+              return {
+                dni: /^\d{7,8}$/.test(dni) ? '' : 'El DNI tiene 7 u 8 números.',
+                cuil: !cuilValido(cuil) ? 'Revisá el CUIL: son 11 números.' : cuil.slice(2, 10).replace(/^0+/, '') !== dni.replace(/^0+/, '') ? 'Ese CUIL no corresponde al DNI que pusiste.' : '',
+                phone: v.phone.replace(/\D/g, '').length < 8 ? 'Escribilo con código de área, por ejemplo 11 5555 0199.' : '',
+                address: v.address.trim().length < 4 ? 'Escribí la calle y el número.' : '',
+              }
+            }}
+            ubicar={[[/^El CUIL/, 'cuil'], [/DNI/, 'dni'], [/nacimiento/, 'birth_date'], [/nacionalidad/, 'nationality'], [/localidad/, 'locality_id']]}>{(ocupado) => <>
             <div className="grilla" style={{ '--min': '200px' } as any}>
-              <Campo etiqueta="DNI" ayuda="Solo números.">{(p) => <input {...p} inputMode="numeric" required {...texto('dni')} />}</Campo>
-              <Campo etiqueta="CUIL" ayuda="Los 11 números. Lo encontrás en Mi ANSES.">{(p) => <input {...p} inputMode="numeric" required {...texto('cuil')} />}</Campo>
-              <Campo etiqueta="Fecha de nacimiento">{(p) => <input {...p} type="date" required {...texto('birth_date')} />}</Campo>
-              <Campo etiqueta="Nacionalidad">{(p) => <select {...p} required {...texto('nationality')}><option value="">Elegí una opción</option>{Object.entries(NACIONALIDADES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</Campo>
-              <Campo etiqueta="Teléfono celular" ayuda="Con código de área.">{(p) => <input {...p} type="tel" autoComplete="tel" required {...texto('phone')} />}</Campo>
+              <Campo etiqueta="DNI" n="dni" ayuda="Solo números.">{(p) => <input {...p} inputMode="numeric" required {...texto('dni')} />}</Campo>
+              <Campo etiqueta="CUIL" n="cuil" ayuda="Son 11 números. Está en Mi ANSES.">{(p) => <input {...p} inputMode="numeric" required {...texto('cuil')} />}</Campo>
+              <Campo etiqueta="Fecha de nacimiento" n="birth_date">{(p) => <input {...p} type="date" required {...texto('birth_date')} />}</Campo>
+              <Campo etiqueta="Nacionalidad" n="nationality">{(p) => <select {...p} required {...texto('nationality')}><option value="">Elegí una opción</option>{Object.entries(NACIONALIDADES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</Campo>
+              <Campo etiqueta="Teléfono celular" n="phone" ayuda="Con código de área.">{(p) => <input {...p} type="tel" autoComplete="tel" required {...texto('phone')} />}</Campo>
             </div>
-            <Campo etiqueta="Domicilio" ayuda="Calle, número y, si corresponde, piso o manzana.">{(p) => <input {...p} autoComplete="street-address" required {...texto('address')} />}</Campo>
-            <Campo etiqueta="Localidad o barrio" ayuda="La usamos para saber si podemos visitarte.">{(p) => (
+            <Campo etiqueta="Domicilio" n="address" ayuda="Calle, número y piso.">{(p) => <input {...p} autoComplete="street-address" required {...texto('address')} />}</Campo>
+            <Campo etiqueta="Localidad o barrio" n="locality_id" ayuda="Para saber si podemos visitarte.">{(p) => (
               <select {...p} required {...texto('locality_id')}>
                 <option value="">Elegí tu localidad</option>
                 {zonas.map((z) => <optgroup key={z} label={z}>{loc.datos!.filter((l) => l.zone === z).map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}</optgroup>)}
               </select>)}</Campo>
             <div><button className="boton" disabled={ocupado}>Guardar y seguir</button></div>
-          </form>
+          </>}</Form>
         )}
 
         {paso === 1 && (
-          <form className="panel pila" onSubmit={(ev) => { ev.preventDefault(); guardar('educacion', { school: v.school, average: String(v.average), sanctions: v.sanctions, secondary_status: v.secondary_status }) }}>
-            <h2>Tus estudios</h2>
-            <Campo etiqueta="Escuela secundaria">{(p) => <input {...p} required {...texto('school')} />}</Campo>
-            <Campo etiqueta="Promedio general" ayuda="De 1 a 10, el que figura en tu último boletín. Después lo verificamos con el boletín que subas.">{(p) => <input {...p} inputMode="decimal" required style={{ maxWidth: 160 }} {...texto('average')} />}</Campo>
-            <Campo etiqueta="¿Cómo está tu secundario?">{(p) => <select {...p} required {...texto('secondary_status')}><option value="">Elegí una opción</option>{Object.entries(SECUNDARIO).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</Campo>
-            <SiNo etiqueta="¿Tuviste sanciones disciplinarias en los últimos tres años del colegio?" valor={v.sanctions} cambiar={(x) => b.cambiar({ sanctions: x })} />
+          <Form key="educacion" className="panel pila" ok="Sección guardada."
+            enviar={() => guardar('educacion', { school: v.school, average: String(v.average), sanctions: v.sanctions, secondary_status: v.secondary_status })}
+            revisar={() => ({ school: v.school.trim().length < 3 ? 'Escribí el nombre de tu escuela.' : '', average: fueraDe(v.average, 1, 10) })}>{(ocupado) => <>
+            <Campo etiqueta="Escuela secundaria" n="school">{(p) => <input {...p} required {...texto('school')} />}</Campo>
+            <Campo etiqueta="Promedio general" n="average" ayuda="El de tu último boletín, de 1 a 10.">{(p) => <input {...p} inputMode="decimal" required style={{ maxWidth: 160 }} {...texto('average')} />}</Campo>
+            <Campo etiqueta="¿Cómo está tu secundario?" n="secondary_status">{(p) => <select {...p} required {...texto('secondary_status')}><option value="">Elegí una opción</option>{Object.entries(SECUNDARIO).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</Campo>
+            <SiNo n="sanctions" etiqueta="¿Tuviste sanciones disciplinarias en los últimos tres años del colegio?" valor={v.sanctions} cambiar={(x) => b.cambiar({ sanctions: x })} />
             <div className="fila"><button type="button" className="boton borde" onClick={() => setPaso(0)}>Volver</button><button className="boton" disabled={ocupado}>Guardar y seguir</button></div>
-          </form>
+          </>}</Form>
         )}
 
         {paso === 2 && (
-          <form className="panel pila" onSubmit={(ev) => { ev.preventDefault(); guardar('socioeconomico', { household_size: String(v.household_size), income: String(v.income), expenses: String(v.expenses), employment: v.employment, members: v.members.filter((m) => m.relation.trim()) }) }}>
-            <h2>Tu hogar</h2>
-            <p className="tenue chico">Estos datos son confidenciales: los ve solo el equipo de la Fundación y se verifican en la visita a tu casa.</p>
+          <Form key="socioeconomico" className="panel pila" ok="Sección guardada."
+            enviar={() => guardar('socioeconomico', { household_size: String(v.household_size), income: String(v.income), expenses: String(v.expenses), employment: v.employment, members: v.members })}
+            revisar={() => ({ household_size: fueraDe(v.household_size, 1, 30), income: montoMal(v.income), expenses: montoMal(v.expenses),
+              ...Object.fromEntries(v.members.map((m, i) => ['cuil_' + i, m.cuil.trim() && !cuilValido(m.cuil) ? 'Revisá el CUIL: son 11 números.' : ''])) })}>{(ocupado) => <>
+            <p className="tenue chico">Es confidencial: lo ve solo la Fundación.</p>
             <div className="grilla" style={{ '--min': '200px' } as any}>
-              <Campo etiqueta="¿Cuántas personas viven en tu casa?" ayuda="Contándote a vos.">{(p) => <input {...p} inputMode="numeric" required {...texto('household_size')} />}</Campo>
-              <Campo etiqueta="Ingresos del hogar por mes" ayuda="En pesos, sumando a todas las personas.">{(p) => <input {...p} inputMode="numeric" required {...texto('income')} />}</Campo>
-              <Campo etiqueta="Gastos del hogar por mes" ayuda="Alquiler, comida, servicios, transporte.">{(p) => <input {...p} inputMode="numeric" required {...texto('expenses')} />}</Campo>
+              <Campo etiqueta="¿Cuántas personas viven en tu casa?" n="household_size" ayuda="Contándote a vos.">{(p) => <input {...p} inputMode="numeric" required {...texto('household_size')} />}</Campo>
+              <Monto etiqueta="Ingresos del hogar por mes" n="income" ayuda="En pesos, sumando a todas las personas." valor={v.income} cambiar={(t) => b.cambiar({ income: t })} />
+              <Monto etiqueta="Gastos del hogar por mes" n="expenses" ayuda="Alquiler, comida, servicios, transporte." valor={v.expenses} cambiar={(t) => b.cambiar({ expenses: t })} />
             </div>
-            <Campo etiqueta="Trabajo de quien más aporta en tu casa">{(p) => <select {...p} required {...texto('employment')}><option value="">Elegí una opción</option>{Object.entries(EMPLEOS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</Campo>
+            <Campo etiqueta="Trabajo de quien más aporta en tu casa" n="employment">{(p) => <select {...p} required {...texto('employment')}><option value="">Elegí una opción</option>{Object.entries(EMPLEOS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</Campo>
             <fieldset className="campo">
               <legend className="titulo">Personas adultas que viven con vos</legend>
-              <span className="ayuda">El CUIL es opcional, pero ayuda a que la evaluación sea más rápida.</span>
+              <span className="ayuda">Con el CUIL, la evaluación es más rápida.</span>
               <div className="pila" style={{ '--g': '10px', marginTop: 6 } as any}>
                 {v.members.map((m, i) => (
                   <div key={i} className="integrante">
-                    <Campo etiqueta="Vínculo">{(p) => <input {...p} placeholder="Madre, padre, tía…" value={m.relation} onChange={(ev) => miembro(i, { relation: ev.target.value })} />}</Campo>
-                    <Campo etiqueta="Edad">{(p) => <input {...p} inputMode="numeric" value={m.age} onChange={(ev) => miembro(i, { age: ev.target.value })} />}</Campo>
-                    <Campo etiqueta="Ocupación">{(p) => <input {...p} value={m.occupation} onChange={(ev) => miembro(i, { occupation: ev.target.value })} />}</Campo>
-                    <Campo etiqueta="CUIL (opcional)">{(p) => <input {...p} inputMode="numeric" value={m.cuil} onChange={(ev) => miembro(i, { cuil: ev.target.value })} />}</Campo>
-                    {v.members.length > 1 && <button type="button" className="enlace chico" style={{ justifySelf: 'start' }} onClick={() => b.cambiar({ members: v.members.filter((_, j) => j !== i) })}>Quitar</button>}
+                    <Campo etiqueta="Vínculo" n={'vinculo_' + i}>{(p) => <input {...p} required placeholder="Madre, padre, tía…" value={m.relation} onChange={(ev) => miembro(i, { relation: ev.target.value })} />}</Campo>
+                    <Campo etiqueta="Edad (opcional)">{(p) => <input {...p} inputMode="numeric" value={m.age} onChange={(ev) => miembro(i, { age: ev.target.value })} />}</Campo>
+                    <Campo etiqueta="Ocupación (opcional)">{(p) => <input {...p} value={m.occupation} onChange={(ev) => miembro(i, { occupation: ev.target.value })} />}</Campo>
+                    <Campo etiqueta="CUIL (opcional)" n={'cuil_' + i}>{(p) => <input {...p} inputMode="numeric" value={m.cuil} onChange={(ev) => miembro(i, { cuil: ev.target.value })} />}</Campo>
+                    <button type="button" className="enlace chico" style={{ justifySelf: 'start' }} aria-label={'Quitar a ' + (m.relation || 'esta persona')} onClick={() => b.cambiar({ members: v.members.filter((_, j) => j !== i) })}>Quitar</button>
                   </div>
                 ))}
-                <div><button type="button" className="boton borde chico" onClick={() => b.cambiar({ members: [...v.members, { relation: '', age: '', occupation: '', cuil: '' }] })}>Agregar otra persona</button></div>
+                <div><button type="button" className="boton borde chico" onClick={() => b.cambiar({ members: [...v.members, { relation: '', age: '', occupation: '', cuil: '' }] })}>{v.members.length ? 'Agregar otra persona' : 'Agregar persona'}</button></div>
               </div>
             </fieldset>
             <div className="fila"><button type="button" className="boton borde" onClick={() => setPaso(1)}>Volver</button><button className="boton" disabled={ocupado}>Guardar y seguir</button></div>
-          </form>
+          </>}</Form>
         )}
 
         {paso === 3 && <Test d={d} recargar={recargar} seguir={() => setPaso(4)} volver={() => setPaso(2)} />}
 
         {paso === 4 && (
-          <form className="panel pila" onSubmit={(ev) => {
-            ev.preventDefault()
-            hacer(async () => { await db.rpc('enviar_postulacion', { p_declaro: declaro }); b.limpiar(); recargar() })
-          }}>
-            <h2>Revisá y enviá</h2>
+          <Form key="enviar" className="panel pila" enviar={async () => {
+            const falta = SECCIONES.filter((_, i) => completo[i] === false)
+            if (falta.length) throw new Error('Antes de enviar completá: ' + falta.join(', ') + '.')
+            await db.rpc('enviar_postulacion', { p_declaro: declaro }); b.limpiar(); recargar()
+          }}>{(ocupado) => <>
             <ul className="pila" style={{ '--g': '8px' } as any}>
               {SECCIONES.slice(0, 4).map((s, i) => (
                 <li key={s} className="fila entre"><span>{s}</span>{completo[i] ? <Sello k="APROBADO">Completo</Sello> : <button type="button" className="enlace" onClick={() => setPaso(i)}>Falta completar</button>}</li>
               ))}
             </ul>
-            <label className="opcion"><input type="checkbox" checked={declaro} onChange={(ev) => setDeclaro(ev.target.checked)} />
-              <span>Declaro que los datos que cargué son verdaderos. Entiendo que esta preinscripción tiene carácter de declaración jurada y que la Fundación los va a verificar.</span></label>
-            <p className="chico tenue">Al enviar, el sistema revisa los requisitos de la convocatoria y te dice en el momento si seguís en el proceso. Después de enviar no se pueden cambiar los datos.</p>
-            <div className="fila"><button type="button" className="boton borde" onClick={() => setPaso(2)}>Volver</button><button className="boton agua" disabled={ocupado || !declaro || completo.includes(false)}>Enviar postulación</button></div>
-          </form>
+            <Grupo etiqueta="Declaración jurada" n="declaro">
+              <label className="opcion"><input type="checkbox" name="declaro" required checked={declaro} onChange={(ev) => setDeclaro(ev.target.checked)} />
+                <span>Declaro que los datos que cargué son verdaderos. La Fundación los va a verificar.</span></label>
+            </Grupo>
+            <p className="chico tenue">Te decimos en el momento si seguís en el proceso. Después de enviar no se pueden cambiar los datos.</p>
+            <div className="fila"><button type="button" className="boton borde" onClick={() => setPaso(2)}>Volver</button><button className="boton agua" disabled={ocupado}>Enviar postulación</button></div>
+          </>}</Form>
         )}
       </div>
     </>
@@ -320,6 +332,7 @@ function Test({ d, recargar, seguir, volver }: P & { seguir: () => void; volver:
   const [t, setT] = useState<any>(null)
   const [resp, setResp] = useState<Record<string, number>>({})
   const [quedan, setQuedan] = useState(0)
+  const [confirma, setConfirma] = useState(false)
   const fin = useRef(0)
   const enviado = useRef(false)
   const respRef = useRef(resp)
@@ -338,28 +351,28 @@ function Test({ d, recargar, seguir, volver }: P & { seguir: () => void; volver:
   if (d.test?.taken_at)
     return (
       <div className="panel pila">
-        <h2>Test de lectura</h2>
         <p>Ya rendiste el test. Respondiste bien el <b>{d.test.score} %</b> de las preguntas.</p>
-        {d.test.workshop && <p className="nota">Con este resultado te vamos a invitar a un taller de lectura y escritura antes del ingreso.</p>}
+        {d.test.workshop && <p className="nota">Te vamos a invitar a un taller de lectura y escritura antes del ingreso.</p>}
         <div><button className="boton" onClick={seguir}>Seguir</button></div>
       </div>
     )
   if (!t)
     return (
       <div className="panel pila">
-        <h2>Test de lectura</h2>
-        <p>Vas a leer un texto corto y responder {`preguntas de opción múltiple`}. Tenés <b>{minutos} minutos</b> y <b>un solo intento</b>.</p>
-        <ul className="requisitos chico">
-          <li>El tiempo empieza cuando tocás el botón y sigue corriendo aunque cierres la página.</li>
-          <li>Buscá un lugar tranquilo y revisá que tengas batería y conexión.</li>
-          <li>Cuando se termina el tiempo, se envía lo que hayas respondido.</li>
+        <p>Leés un texto corto y respondés preguntas. Tenés <b>{minutos} minutos</b> y <b>un solo intento</b>.</p>
+        <ul className="vinetas chico">
+          <li>Buscá un lugar tranquilo, con batería y conexión.</li>
+          <li>El tiempo sigue aunque cierres la página.</li>
+          <li>Al terminar el tiempo, se envía lo que respondiste.</li>
         </ul>
         <div className="fila"><button type="button" className="boton borde" onClick={volver}>Volver</button><button className="boton agua" disabled={ocupado} onClick={empezar}>Empezar el test</button></div>
       </div>
     )
   const mm = String(Math.floor(quedan / 60)).padStart(2, '0'), ss = String(quedan % 60).padStart(2, '0')
+  const faltan = t.questions.length - Object.keys(resp).length
   return (
-    <form className="pila" onSubmit={(ev) => { ev.preventDefault(); enviar() }}>
+    <form className="pila" onSubmit={(ev) => { ev.preventDefault(); if (faltan) setConfirma(true); else enviar() }}>
+      <p className="sr" role="status">{quedan <= 60 ? 'Queda 1 minuto.' : quedan <= 300 ? 'Quedan 5 minutos.' : ''}</p>
       <div className={'pegado' + (quedan < 60 ? ' poco' : '')} role="timer" aria-live="off"><span>Te quedan</span><span className="cifra" style={{ fontSize: 'var(--t-l)' }}>{mm}:{ss}</span></div>
       <div className="panel lectura">{String(t.text).split(/\n\n+/).map((p, i) => <p key={i}>{p}</p>)}</div>
       {t.questions.map((q: any, i: number) => (
@@ -370,6 +383,8 @@ function Test({ d, recargar, seguir, volver }: P & { seguir: () => void; volver:
         </fieldset>
       ))}
       <div className="fila entre"><span className="chico tenue">Respondiste {Object.keys(resp).length} de {t.questions.length}.</span><button className="boton agua" disabled={ocupado}>Enviar el test</button></div>
+      {confirma && <Confirmar titulo={faltan === 1 ? 'Te falta 1 pregunta' : `Te faltan ${faltan} preguntas`} boton="Enviar igual" cerrar={() => setConfirma(false)} accion={async () => enviar()}>
+        <p>Las que no respondas cuentan como incorrectas. Hay un solo intento.</p></Confirmar>}
     </form>
   )
 }
@@ -383,16 +398,16 @@ function Enviada({ d }: { d: any }) {
       <div className="pila" style={{ maxWidth: 720 }}>
         {a.status === 'PRE_APROBADO' && (
           <div className="panel agua pila" style={{ '--g': '10px' } as any}>
-            <h2>Superaste el pre-filtro</h2>
-            <p>Ahora subí tus documentos y reservá tu charla informativa, que es obligatoria para seguir.</p>
+            <h2>¡Pasaste la primera etapa!</h2>
+            <p>Ahora subí tus documentos y reservá la charla, que es obligatoria.</p>
             <div className="fila"><Link className="boton" to="/documentos">Subir documentos</Link><Link className="boton borde" to="/charla">Reservar charla</Link></div>
           </div>
         )}
-        {!ok && <div className="nota rojo"><b>Tu postulación no continúa.</b> {MOTIVOS[a.rejection_reason]} Si creés que cargaste un dato mal, escribinos y lo revisamos.</div>}
+        {!ok && <div className="nota rojo"><b>Tu postulación no continúa.</b> {MOTIVOS_PERSONA[a.rejection_reason]} {QUE_HACER(a.rejection_reason)}</div>}
         <div className="panel pila">
           <h2>Lo que declaraste</h2>
           <Datos pares={[['DNI', a.personal?.dni], ['CUIL', a.personal?.cuil], ['Nacimiento', dia(a.personal?.birth_date)], ['Nacionalidad', NACIONALIDADES[a.personal?.nationality]], ['Domicilio', a.personal?.address],
-            ['Escuela', a.education?.school], ['Promedio', a.education?.average], ['Secundario', SECUNDARIO[a.education?.secondary_status]],
+            ['Escuela', a.education?.school], ['Promedio', a.education?.average && nota(leerMonto(a.education.average))], ['Secundario', SECUNDARIO[a.education?.secondary_status]],
             ['Personas en el hogar', a.socio?.household_size], ['Ingresos por mes', pesos(a.socio?.income)], ['Gastos por mes', pesos(a.socio?.expenses)],
             ['Test de lectura', d.test?.score != null ? d.test.score + ' %' : null]]} />
         </div>
@@ -408,7 +423,7 @@ function MisDocumentos({ d, recargar }: P) {
       <Encabezado titulo="Documentos" bajada="Foto clara o PDF, de hasta 5 MB cada uno." />
       {habilitado(d)
         ? <div className="panel" style={{ maxWidth: 760 }}><Documentos docs={d.documents} alCambiar={recargar} /></div>
-        : <div className="panel"><Vacio titulo="Todavía no hace falta">Los documentos se piden cuando superás el pre-filtro. Primero completá y enviá tu postulación.</Vacio></div>}
+        : <div className="panel"><Vacio titulo="Todavía no hace falta">Primero completá y enviá tu postulación.</Vacio></div>}
     </>
   )
 }
@@ -427,7 +442,7 @@ function Preparacion({ d, recargar }: P) {
   const [sim, setSim] = useState<{ m: any; preguntas: any[]; resp: Record<string, number>; res?: any } | null>(null)
   const [voc, setVoc] = useState<Record<string, number> | null>(null)
   if (!habilitado(d))
-    return <><Encabezado titulo="Preparación" /><div className="panel"><Vacio titulo="Se habilita al superar el pre-filtro">Acá vas a encontrar material de estudio, simulacros del ingreso y un test de orientación vocacional.</Vacio></div></>
+    return <><Encabezado titulo="Preparación" /><div className="panel"><Vacio titulo="Se habilita cuando pasás la primera etapa">Acá vas a tener material de estudio y simulacros del ingreso.</Vacio></div></>
   const abrir = (m: any) => hacer(async () => setSim({ m, preguntas: await db.rpc('preguntas_simulacro', { p_material: m.id }), resp: {} }))
   return (
     <>
@@ -440,8 +455,8 @@ function Preparacion({ d, recargar }: P) {
               return (
                 <article key={m.id} className="panel pila" style={{ '--g': '10px' } as any}>
                   <div><span className="chico tenue">{m.subject}</span><h2>{m.title}</h2></div>
-                  <p style={{ whiteSpace: 'pre-line', maxWidth: '68ch' }}>{m.body}</p>
-                  {m.mock_minutes && <div className="fila"><button className="boton borde chico" disabled={ocupado} onClick={() => abrir(m)}>Hacer el simulacro</button>
+                  <details className="mas"><summary>Leer el material</summary><p style={{ whiteSpace: 'pre-line', maxWidth: '68ch' }}>{m.body}</p></details>
+                  {m.mock_minutes && <div className="fila"><button className="boton borde chico" disabled={ocupado} aria-label={'Hacer el simulacro: ' + m.title} onClick={() => abrir(m)}>Hacer el simulacro</button>
                     {mejores.length > 0 && <span className="chico tenue">Tu mejor resultado: {Math.max(...mejores)} % en {mejores.length} {mejores.length === 1 ? 'intento' : 'intentos'}.</span>}</div>}
                 </article>
               )
@@ -451,8 +466,8 @@ function Preparacion({ d, recargar }: P) {
         <div className="panel pila">
           <h2>Orientación vocacional</h2>
           {d.vocational
-            ? <p>Tu área más afín es <b>{AREAS[d.vocational.top_area] ?? d.vocational.top_area}</b>. Es una orientación para conversar con tu familia y tu escuela, no una regla.</p>
-            : <p className="tenue chico">Ocho afirmaciones para pensar qué área te atrae más. No influye en tu postulación.</p>}
+            ? <p>Tu área más afín es <b>{AREAS[d.vocational.top_area] ?? d.vocational.top_area}</b>. Es una orientación, no una regla.</p>
+            : <p className="tenue chico">Ocho preguntas. No influye en tu postulación.</p>}
           <div><button className="boton borde chico" onClick={() => setVoc({})}>{d.vocational ? 'Volver a hacerlo' : 'Hacer el test'}</button></div>
         </div>
       </div>
@@ -475,10 +490,10 @@ function Preparacion({ d, recargar }: P) {
       )}
       {voc && (
         <Dialogo titulo="Orientación vocacional" cerrar={() => setVoc(null)}>
-          <form className="pila" onSubmit={(ev) => { ev.preventDefault(); hacer(async () => { await db.rpc('guardar_vocacional', { p_answers: voc }); setVoc(null); recargar() }, 'Resultado guardado.') }}>
-            {VOCACIONAL.map(([k, t]) => <Escala key={k} etiqueta={t} valor={voc[k] ?? null} cambiar={(n) => setVoc({ ...voc, [k]: n })} bajo="Nada" alto="Mucho" />)}
-            <button className="boton agua" disabled={ocupado || Object.keys(voc).length < VOCACIONAL.length}>Ver mi resultado</button>
-          </form>
+          <Form ok="Resultado guardado." enviar={async () => { await db.rpc('guardar_vocacional', { p_answers: voc }); setVoc(null); recargar() }}>{(ocupado) => <>
+            {VOCACIONAL.map(([k, t]) => <Escala key={k} n={k} etiqueta={t} valor={voc[k] ?? null} cambiar={(n) => setVoc({ ...voc, [k]: n })} bajo="Nada" alto="Mucho" />)}
+            <button className="boton agua" disabled={ocupado}>Ver mi resultado</button>
+          </>}</Form>
         </Dialogo>
       )}
     </>
@@ -495,7 +510,7 @@ function Charla({ d, recargar }: P) {
   const [qr, setQr] = useState('')
   useEffect(() => { if (d?.session?.qr_token) QRCode.toDataURL(d.session.qr_token, { width: 260, margin: 0, color: { dark: '#25305b' } }).then(setQr) }, [d?.session?.qr_token])
   if (!habilitado(d))
-    return <><Encabezado titulo="Charla informativa" /><div className="panel"><Vacio titulo="Se habilita al superar el pre-filtro">La charla es obligatoria para seguir en el proceso. Vas a poder reservar tu turno apenas envíes la postulación y quedes pre-aprobado.</Vacio></div></>
+    return <><Encabezado titulo="Charla informativa" /><div className="panel"><Vacio titulo="Se habilita cuando pasás la primera etapa">Es obligatoria. Primero enviá tu postulación.</Vacio></div></>
   const s = d.session
   return (
     <>
@@ -512,7 +527,7 @@ function Charla({ d, recargar }: P) {
                   <p className="chico">Mostrá este código en la entrada. Si no podés escanearlo, decí este número:<br /><b className="cifra" style={{ fontSize: 'var(--t-l)', letterSpacing: '0.04em' }}>{s.qr_token.slice(0, 8).toUpperCase()}</b></p>
                 </div>
               )}
-              {estado === 'BAJA_INASISTENCIA' && <p className="nota rojo">No registramos tu asistencia, así que tu postulación quedó dada de baja. Guardamos tus datos para la próxima convocatoria.</p>}
+              {estado === 'BAJA_INASISTENCIA' && <p className="nota rojo">No registramos tu asistencia y tu postulación no continúa. {QUE_HACER('NO_ASISTIO_CHARLA')}</p>}
             </div>
           )}
           {reservable && (
@@ -524,7 +539,7 @@ function Charla({ d, recargar }: P) {
                     <li key={t.id} className="fila entre" style={{ paddingBottom: 10, borderBottom: '1px solid var(--linea-suave)' }}>
                       <div><b>{diaHora(t.starts_at)}</b><br /><span className="chico tenue">{t.place}. {t.free > 0 ? `Quedan ${t.free} lugares.` : 'Sin lugares.'}</span></div>
                       {s?.id === t.id ? <Sello k="APROBADO">Tu turno</Sello>
-                        : <button className="boton chico" disabled={ocupado || t.free <= 0} onClick={() => hacer(async () => { await db.rpc('reservar_charla', { p_session: t.id }); recargar() }, 'Turno reservado.')}>{s ? 'Cambiar a este' : 'Reservar'}</button>}
+                        : <button className="boton chico" disabled={ocupado || t.free <= 0} aria-label={(s ? 'Cambiar a este: ' : 'Reservar: ') + diaHora(t.starts_at)} onClick={() => hacer(async () => { await db.rpc('reservar_charla', { p_session: t.id }); recargar() }, 'Turno reservado.')}>{s ? 'Cambiar a este' : 'Reservar'}</button>}
                     </li>
                   ))}
                 </ul>
@@ -534,7 +549,7 @@ function Charla({ d, recargar }: P) {
         </div>
         <div className="panel pila" style={{ '--g': '8px' } as any}>
           <h2>Qué llevar</h2>
-          <ul className="requisitos chico"><li>Tu DNI.</li><li>El código QR de esta pantalla, en el celular o impreso.</li><li>Tus dudas: hay tiempo para preguntas sobre la beca y el ingreso.</li></ul>
+          <ul className="vinetas"><li>Tu DNI</li><li>Tu código QR</li></ul>
         </div>
       </div>
     </>

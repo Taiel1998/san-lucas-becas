@@ -5,13 +5,35 @@ function aFecha(v: string | null | undefined): Date | null {
   const d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(v)
   return isNaN(+d) ? null : d
 }
-export const dia = (v?: string | null) => { const d = aFecha(v); return d ? f({ day: 'numeric', month: 'short', year: 'numeric' }).format(d) : 'Sin fecha' }
-export const diaCorto = (v?: string | null) => { const d = aFecha(v); return d ? f({ day: 'numeric', month: 'short' }).format(d) : '' }
+export const dia = (v?: string | null) => { const d = aFecha(v); return d ? f({ day: 'numeric', month: 'long', year: 'numeric' }).format(d) : 'Sin fecha' }
+/** Para tablas: «5 ene», y con el año si no es el actual. */
+export const diaCorto = (v?: string | null) => {
+  const d = aFecha(v)
+  return d ? `${d.getDate()} ${f({ month: 'short' }).format(d).replace('.', '')}${d.getFullYear() === new Date().getFullYear() ? '' : ' ' + d.getFullYear()}` : ''
+}
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 export const diaHora = (v?: string | null) => { const d = aFecha(v); return d ? mayuscula(f({ weekday: 'long', day: 'numeric', month: 'long' }).format(d)) + ', ' + hora(v) + ' h' : 'Sin fecha' }
 export const hora = (v?: string | null) => { const d = aFecha(v); return d ? f({ hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d) : '' }
-export const fechaHora = (v?: string | null) => { const d = aFecha(v); return d ? f({ day: 'numeric', month: 'short', year: 'numeric' }).format(d) + ', ' + hora(v) : 'Sin fecha' }
+export const fechaHora = (v?: string | null) => { const d = aFecha(v); return d ? diaCorto(v) + ', ' + hora(v) : 'Sin fecha' }
 export const pesos = (n: unknown) => n == null || n === '' || isNaN(Number(n)) ? 'Sin dato' : new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(n))
+/** Lee un monto como se escribe acá: «950.000», «$ 1.650.000», «950000,50». Misma regla que monto() en la base. */
+export function leerMonto(t: unknown): number | null {
+  const x = String(t ?? '').replace(/[$\s]/g, '')
+  if (/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(x)) return Number(x.replace(/\./g, '').replace(',', '.'))
+  return /^\d+([.,]\d{1,2})?$/.test(x) ? Number(x.replace(',', '.')) : null
+}
+/** Mensaje si el número falta o queda fuera del rango; vacío si está bien. */
+export const fueraDe = (t: unknown, min: number, max: number) => {
+  const x = String(t ?? '').trim().replace(',', '.')
+  return /^\d+(\.\d+)?$/.test(x) && +x >= min && +x <= max ? '' : `Escribí un número de ${min} a ${max}.`
+}
+export const montoMal = (t: unknown) => leerMonto(t) == null ? 'Escribí el monto en pesos, por ejemplo 950.000.' : ''
+export function cuilValido(t: string) {
+  const c = t.replace(/\D/g, '')
+  if (c.length !== 11) return false
+  const r = 11 - ([5, 4, 3, 2, 7, 6, 5, 4, 3, 2].reduce((s, p, i) => s + p * +c[i], 0) % 11)
+  return r !== 10 && +c[10] === r % 11
+}
 export const nota = (n: unknown) => n == null ? 'Sin dato' : Number(n).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })
 export const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 /** Fecha ISO local dentro de n días. */
@@ -30,7 +52,7 @@ export const ESTADOS: Record<string, string> = {
   RENOVADA: 'Renovada', RENOVADA_CONDICIONADA: 'Renovada con condición', RENOVADA_CON_CONDICION: 'Renovada con condición', NO_RENOVADA: 'No renovada', EGRESADO: 'Egresó',
   BAJA_ABANDONO: 'Baja', BAJA_VOLUNTARIA: 'Baja voluntaria',
   PENDIENTE: 'Falta subir', EN_REVISION: 'En revisión', APROBADO: 'Aprobado', RECHAZADO: 'Para corregir', ADMITIDO: 'Admitido', NO_ADMITIDO: 'No admitido',
-  BECABLE: 'Becable', EN_DUDA: 'En duda', NO_BECABLE: 'No becable', VERDE: 'En regla', AMARILLO: 'Riesgo preventivo', ROJO: 'Alerta crítica',
+  BECABLE: 'Becable', EN_DUDA: 'En duda', NO_BECABLE: 'No becable', VERDE: 'En regla', AMARILLO: 'Seguimiento preventivo', ROJO: 'Alerta crítica',
 }
 export const MOTIVOS: Record<string, string> = {
   EDAD: 'La edad está fuera del rango de la convocatoria.', NACIONALIDAD: 'La convocatoria es para personas argentinas o naturalizadas.', ADEUDA_MATERIAS: 'Adeuda materias del secundario.',
@@ -39,6 +61,19 @@ export const MOTIVOS: Record<string, string> = {
   FUERA_RADIO_GEOGRAFICO: 'El domicilio queda fuera de la zona donde hacemos visitas.', LECTOCOMPRENSION: 'El test de lectocomprensión no alcanzó el puntaje mínimo.',
   NO_ASISTIO_CHARLA: 'No asistió a la charla informativa.', DICTAMEN_NO_BECABLE: 'El dictamen socioambiental fue no becable.', NO_APROBO_INGRESO: 'No aprobó el ingreso a la universidad.', ABANDONO: 'Abandonó el proceso.',
 }
+/** Los mismos motivos, dichos a quien se postuló. */
+export const MOTIVOS_PERSONA: Record<string, string> = {
+  EDAD: 'Tu edad está fuera del rango de esta convocatoria.', NACIONALIDAD: 'Esta convocatoria pide nacionalidad argentina.', ADEUDA_MATERIAS: 'Para esta beca no podés deber materias del secundario.',
+  REQUISITO_ACADEMICO: 'Tu promedio no llega al mínimo que pide la universidad.', SANCION_DISCIPLINARIA: 'Esta beca pide no tener sanciones en los últimos tres años.',
+  INCOMPATIBILIDAD_CARRERA: 'La carrera que elegiste hoy no tiene beca.', CORTE_SOCIOECONOMICO: 'El ingreso por persona de tu casa supera el tope de la beca.',
+  FUERA_RADIO_GEOGRAFICO: 'Vivís fuera de la zona que podemos visitar.', LECTOCOMPRENSION: 'El resultado del test de lectura no alcanzó el mínimo.',
+  NO_ASISTIO_CHARLA: 'No registramos tu asistencia a la charla.', DICTAMEN_NO_BECABLE: 'Después de la visita, la Fundación decidió no otorgar la beca.',
+  NO_APROBO_INGRESO: 'No aprobaste el ingreso a la universidad.', SIN_CUPO: 'Aprobaste el ingreso, pero ya no quedaban becas.', ABANDONO: 'Dejaste el proceso.',
+}
+/** Qué puede hacer después: volver a postularse o pedir que revisen un dato. */
+export const QUE_HACER = (motivo?: string | null) =>
+  ['FUERA_RADIO_GEOGRAFICO', 'LECTOCOMPRENSION', 'ADEUDA_MATERIAS', 'INCOMPATIBILIDAD_CARRERA', 'NO_ASISTIO_CHARLA', 'NO_APROBO_INGRESO', 'SIN_CUPO'].includes(motivo ?? '')
+    ? 'Podés volver a postularte: guardamos tus datos y te avisamos de la próxima convocatoria.' : 'Si creés que hay un error, escribile a la Fundación y lo revisamos.'
 export const DOCS: Record<string, string> = {
   DNI: 'DNI, frente y dorso', BOLETIN: 'Boletín del último año', CERTIFICADO_ESCOLAR: 'Certificado de alumno regular o de título en trámite', COMPROBANTE_INGRESOS: 'Comprobante de ingresos del hogar',
   CERTIFICADO_REGULAR: 'Certificado de alumno regular', ANALITICO_PARCIAL: 'Analítico parcial', INGRESOS_ACTUALIZADOS: 'Comprobante de ingresos actualizado',

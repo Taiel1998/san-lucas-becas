@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { dia, diaCorto, diasHasta, fechaHora, e, hoyISO, pesos, ROLES, TABLAS } from '../lib/formato'
+import { CAMBIOS, CANALES, diaCorto, diasHasta, DOCS, ESTADOS, fechaHora, hoyISO, INTERVENCIONES, MOTIVO_CORTO, pesos, REGLAS, ROLES, TABLAS } from '../lib/formato'
 import { usarSesion } from '../sesion'
 import { Campo, Carga, Dialogo, Encabezado, Exportar, Sello, SiNo, Tabla, usarAccion, usarDatos, Vacio } from '../ui'
 
@@ -28,7 +28,7 @@ export function Cronograma() {
             <button className="boton borde" onClick={() => setFase({ name: '', starts_at: hoyISO(), ends_at: hoyISO(), progress: 0 })}>Agregar fase</button>
           </Encabezado>
           <section className="panel pila" style={{ marginBottom: 20 }}>
-            <div className="fila entre mini tenue"><span>{dia(new Date(ini).toISOString().slice(0, 10))}</span><span>{dia(new Date(fin).toISOString().slice(0, 10))}</span></div>
+            <div className="fila entre mini tenue"><span>{diaCorto(new Date(ini).toISOString().slice(0, 10))}</span><span>{diaCorto(new Date(fin).toISOString().slice(0, 10))}</span></div>
             <div className="gantt">
               {fases.map((f: any) => {
                 const esperado = Math.max(0, Math.min(100, ((Date.now() - +new Date(f.starts_at)) / (+new Date(f.ends_at) - +new Date(f.starts_at) || 1)) * 100))
@@ -49,7 +49,7 @@ export function Cronograma() {
                 onChange={(ev) => hacer(async () => { await db.actualizar('tasks', x.id, { done: ev.target.checked }); r.recargar() })} /><span style={x.done ? { textDecoration: 'line-through', color: 'var(--texto-3)' } : { fontWeight: 600, color: 'var(--tinta)' }}>{x.title}</span></label> },
               { t: 'Responsable', v: (x: any) => x.assignee },
               { t: 'Convocatoria', v: (x: any) => conv.find((c) => c.id === x.convocation_id)?.nombre ?? <span className="tenue">General</span> },
-              { t: 'Vence', v: (x: any) => x.done ? dia(x.due_at) : diasHasta(x.due_at) < 0 ? <Sello k="ROJO">Venció el {diaCorto(x.due_at)}</Sello> : dia(x.due_at) },
+              { t: 'Vence', v: (x: any) => !x.done && diasHasta(x.due_at) < 0 ? <Sello k="ROJO">Venció el {diaCorto(x.due_at)}</Sello> : diaCorto(x.due_at) },
               { t: 'Prioridad', v: (x: any) => <Sello k={x.priority === 'ALTA' ? 'AMARILLO' : undefined}>{x.priority === 'ALTA' ? 'Alta' : x.priority === 'MEDIA' ? 'Media' : 'Baja'}</Sello> },
             ]} />
             <form className="filtros" style={{ padding: 18, margin: 0, borderTop: '1px solid var(--linea)' }} onSubmit={(ev) => { ev.preventDefault(); hacer(async () => { await db.insertar('tasks', { ...t, convocation_id: t.convocation_id || null }); setT(VACIA); r.recargar() }, 'Tarea agregada.') }}>
@@ -123,17 +123,17 @@ export function Convocatorias() {
           </Encabezado>
           <div className="panel liso">
             <Tabla filas={conv} clave={(x: any) => x.id} alAbrir={abrir} vacio={<Vacio titulo="Todavía no hay convocatorias" />} cols={[
-              { t: 'Convocatoria', v: (x: any) => <><b>{uni(x.university_id)}</b><br /><span className="mini tenue">Ingreso {x.year}. Del {diaCorto(x.open_at)} al {dia(x.close_at)}</span></> },
+              { t: 'Convocatoria', v: (x: any) => <><b>{uni(x.university_id)}</b><br /><span className="mini tenue">Ingreso {x.year}. Del {diaCorto(x.open_at)} al {diaCorto(x.close_at)}</span></> },
               { t: 'Estado', v: (x: any) => !x.active ? <Sello>Pausada</Sello> : diasHasta(x.close_at) < 0 ? <Sello>Cerrada</Sello> : diasHasta(x.open_at) > 0 ? <Sello k="EN_REVISION">Todavía no abre</Sello> : <Sello k="APROBADO">Abierta</Sello> },
               { t: 'Inscripciones', v: (x: any) => `${apps.filter((a: any) => a.convocation_id === x.id).length} de ${x.max_applicants}`, num: true },
               { t: 'Becas adjudicadas', v: (x: any) => `${apps.filter((a: any) => a.convocation_id === x.id && a.status === 'ADMITIDO_BECADO').length} de ${x.scholarship_quota}`, num: true },
-              { t: 'Requisitos', v: (x: any) => <span className="chico" style={{ whiteSpace: 'normal' }}>{x.rules_json.edad_min} a {x.rules_json.edad_max} años, {x.rules_json.promedio_min ? `promedio ${x.rules_json.promedio_min}` : 'sin promedio mínimo'}, hasta {pesos(x.rules_json.ingreso_per_capita_max)} por integrante, {x.rules_json.radio_km} km</span> },
+              { t: 'Requisitos', pc: true, v: (x: any) => <span className="chico" style={{ whiteSpace: 'normal' }}>{x.rules_json.edad_min} a {x.rules_json.edad_max} años, {x.rules_json.promedio_min ? `promedio ${x.rules_json.promedio_min}` : 'sin promedio mínimo'}, hasta {pesos(x.rules_json.ingreso_per_capita_max)} por integrante, {x.rules_json.radio_km} km</span> },
             ]} />
           </div>
 
           <section className="panel pila" style={{ marginTop: 20 }}>
             <h2>Carreras por universidad</h2>
-            <p className="chico tenue">Quien elige una carrera marcada como «sin beca» queda fuera en el pre-filtro y pasa a la base de re-contacto.</p>
+            <p className="chico tenue">Las que no están marcadas no tienen beca.</p>
             <div className="grilla" style={{ '--min': '280px', alignItems: 'start' } as any}>
               {unis.filter((u: any) => carreras.some((k: any) => k.university_id === u.id)).map((u: any) => (
                 <div key={u.id} className="pila" style={{ '--g': '6px' } as any}>
@@ -176,12 +176,12 @@ export function Convocatorias() {
                   {regla('ingreso_per_capita_max', 'Ingreso máximo por integrante', 'En pesos por mes.')}
                   {regla('radio_km', 'Radio de visitas', 'En kilómetros desde la sede.')}
                   {regla('test_minutos', 'Minutos del test de lectura')}
-                  {regla('test_corte', 'Puntaje de corte del test', 'De 0 a 100. Por debajo, queda fuera.')}
-                  {regla('test_taller', 'Puntaje que deriva al taller', 'Entre el corte y este valor va al taller.')}
+                  {regla('test_corte', 'Puntaje de corte del test', 'De 0 a 100.')}
+                  {regla('test_taller', 'Puntaje que deriva al taller', 'Por debajo, va al taller.')}
                 </div>
                 <SiNo etiqueta="¿Exige nacionalidad argentina o naturalización?" valor={!!c.r.requiere_argentino} cambiar={(v) => setC({ ...c, r: { ...c.r, requiere_argentino: v } })} />
                 <Campo etiqueta="Enlace del grupo de WhatsApp" ayuda="Lo ven solo quienes superan el pre-filtro.">{(p) => <input {...p} type="url" value={c.whatsapp} onChange={(ev) => setC({ ...c, whatsapp: ev.target.value })} />}</Campo>
-                <SiNo etiqueta="¿Está activa?" valor={c.active} cambiar={(v) => setC({ ...c, active: v })} ayuda="Una convocatoria pausada no recibe postulaciones aunque esté dentro de las fechas." />
+                <SiNo etiqueta="¿Está activa?" valor={c.active} cambiar={(v) => setC({ ...c, active: v })} ayuda="Pausada no recibe postulaciones." />
                 <div><button className="boton" disabled={ocupado}>Guardar convocatoria</button></div>
               </form>
             </Dialogo>
@@ -194,15 +194,14 @@ export function Convocatorias() {
 
 // ------------------------------------------------------------------ Configuración
 const UMBRALES: [string, string, string][] = [
-  ['materias_anuales', 'Materias por año', 'La meta que exige la renovación. El ritmo esperado se calcula sobre este número.'],
-  ['margen_critico_pct', 'Margen crítico del ritmo (%)', 'Por debajo de este porcentaje del ritmo esperado, la alerta pasa de preventiva a crítica.'],
-  ['promedio_minimo', 'Promedio mínimo', 'Por debajo, alerta crítica.'], ['asistencia_minima', 'Asistencia mínima (%)', 'Por debajo, alerta preventiva.'],
-  ['caida_promedio', 'Caída de promedio que alerta', 'Puntos que tiene que bajar entre dos reportes.'], ['integracion_minima', 'Integración o ánimo que alerta', 'De 1 a 5. Con este valor o menos, alerta preventiva.'],
+  ['materias_anuales', 'Materias por año', 'La meta para renovar.'], ['margen_critico_pct', 'Margen crítico del ritmo (%)', 'Por debajo, alerta crítica.'],
+  ['promedio_minimo', 'Promedio mínimo', 'Por debajo, alerta crítica.'], ['asistencia_minima', 'Asistencia mínima (%)', 'Por debajo, seguimiento preventivo.'],
+  ['caida_promedio', 'Caída de promedio que alerta', 'Puntos entre dos reportes.'], ['integracion_minima', 'Integración o ánimo que alerta', 'De 1 a 5.'],
 ]
 const MATRIZ: [string, string, string][] = [
   ['peso_ingresos', 'Peso de los ingresos', ''], ['peso_vivienda', 'Peso de la vivienda', ''], ['peso_familia', 'Peso de la composición familiar', ''], ['peso_gastos', 'Peso de los gastos', ''],
-  ['corte_becable', 'Puntaje desde el que sugiere «becable»', 'De 0 a 100.'], ['corte_duda', 'Puntaje desde el que sugiere «en duda»', 'Por debajo sugiere «no becable».'],
-  ['tolerancia_pct', 'Tolerancia del cruce (%)', 'Diferencia entre lo declarado, Nosis y la visita que se marca como inconsistencia.'],
+  ['corte_becable', 'Puntaje desde el que sugiere «becable»', 'De 0 a 100.'], ['corte_duda', 'Puntaje desde el que sugiere «en duda»', 'Por debajo, «no becable».'],
+  ['tolerancia_pct', 'Tolerancia del cruce (%)', 'Diferencia que se marca.'],
 ]
 export function Configuracion() {
   const { db } = usarSesion()
@@ -229,16 +228,16 @@ export function Configuracion() {
             <div className="grilla" style={{ '--min': '210px', '--g': '12px' } as any}>
               {campos.map(([k, t, a]) => <Campo key={k} etiqueta={t} ayuda={a || undefined}>{(q) => <input {...q} inputMode="decimal" required value={v[k] ?? ''} onChange={(ev) => setEdit({ ...edit, [id]: { ...v, [k]: ev.target.value } })} />}</Campo>)}
             </div>
-            <div><button className="boton" disabled={ocupado || !edit[id]}>Guardar</button></div>
+            {edit[id] && <div className="fila"><button className="boton" disabled={ocupado}>Guardar</button><button type="button" className="boton borde" onClick={() => setEdit({ ...edit, [id]: undefined as any })}>Descartar</button></div>}
           </form>
         )
       }
       return (
         <>
-          <Encabezado titulo="Configuración" bajada="Hoy tienen valores de ejemplo." />
+          <Encabezado titulo="Configuración" bajada="Valores de ejemplo, a confirmar con la Fundación." />
           <div className="pila" style={{ maxWidth: 900 }}>
-            {bloque('umbrales_renovacion', 'Semáforo y renovación', 'Se toma el estándar de UADE para todas las universidades. Al guardar se recalculan los semáforos de todos los becados.', UMBRALES, () => db.rpc('verificar_atrasos'))}
-            {bloque('matriz_socioambiental', 'Matriz socioambiental', 'Cómo se pondera cada aspecto del relevamiento para sugerir un dictamen. El dictamen final siempre lo decide una persona.', MATRIZ)}
+            {bloque('umbrales_renovacion', 'Semáforo y renovación', 'Vale para todas las universidades. Al guardar se recalculan los semáforos.', UMBRALES, () => db.rpc('verificar_atrasos'))}
+            {bloque('matriz_socioambiental', 'Matriz socioambiental', 'Sugiere un puntaje. El dictamen lo decide una persona.', MATRIZ)}
             <form className="panel pila" onSubmit={(ev) => {
               ev.preventDefault()
               hacer(async () => {
@@ -247,15 +246,15 @@ export function Configuracion() {
                 setVideo(null); r.recargar()
               }, 'Video de la página de inicio guardado.')
             }}>
-              <div><h2>Página de inicio</h2><p className="chico tenue" style={{ marginTop: 4 }}>Video explicativo que ven quienes todavía no se registraron.</p></div>
-              <Campo etiqueta="Enlace del video" ayuda="De YouTube o Vimeo, o la dirección de un archivo MP4. Vacío, la sección no se muestra.">{(q) => <input {...q} type="text" inputMode="url" placeholder="https://www.youtube.com/watch?v=…" value={video ?? cfg.find((c: any) => c.id === 'portada')?.value?.video_url ?? ''} onChange={(ev) => setVideo(ev.target.value)} />}</Campo>
-              <div><button className="boton" disabled={ocupado || video === null}>Guardar</button></div>
+              <div><h2>Página de inicio</h2><p className="chico tenue" style={{ marginTop: 4 }}>Video que ven quienes todavía no se registraron.</p></div>
+              <Campo etiqueta="Enlace del video" ayuda="De YouTube, Vimeo o un archivo MP4.">{(q) => <input {...q} type="text" inputMode="url" placeholder="https://www.youtube.com/watch?v=…" value={video ?? cfg.find((c: any) => c.id === 'portada')?.value?.video_url ?? ''} onChange={(ev) => setVideo(ev.target.value)} />}</Campo>
+              {video !== null && <div><button className="boton" disabled={ocupado}>Guardar</button></div>}
             </form>
             <section className="panel liso">
-              <div style={{ padding: 18 }}><h2>Períodos de seguimiento</h2><p className="chico tenue" style={{ marginTop: 4 }}>Cada período abre un reporte para los becados y una ficha para los tutores. El avance del ciclo indica qué parte de la meta anual de materias debería estar cumplida.</p></div>
+              <div style={{ padding: 18 }}><h2>Períodos de seguimiento</h2><p className="chico tenue" style={{ marginTop: 4 }}>Cada período pide un reporte a los becados y una ficha a los tutores.</p></div>
               <Tabla filas={periodos} clave={(x: any) => x.id} vacio={<Vacio titulo="Todavía no hay períodos" />} cols={[
                 { t: 'Período', v: (x: any) => <b>{x.name}</b> }, { t: 'Para', v: (x: any) => x.applies_to === 'TODAS' ? 'Todas' : x.applies_to === 'UADE' ? 'UADE' : 'Otras universidades' },
-                { t: 'Abre', v: (x: any) => dia(x.opens_at) }, { t: 'Vence', v: (x: any) => dia(x.due_at) }, { t: 'Avance del ciclo', v: (x: any) => x.cycle_progress_pct + ' %', num: true },
+                { t: 'Abre', v: (x: any) => diaCorto(x.opens_at) }, { t: 'Vence', v: (x: any) => diaCorto(x.due_at) }, { t: 'Avance del ciclo', v: (x: any) => x.cycle_progress_pct + ' %', num: true },
               ]} />
               <form className="filtros" style={{ padding: 18, margin: 0, borderTop: '1px solid var(--linea)' }} onSubmit={(ev) => {
                 ev.preventDefault()
@@ -266,7 +265,7 @@ export function Configuracion() {
                 <Campo etiqueta="Para">{(q) => <select {...q} value={p.applies_to} onChange={(ev) => setP({ ...p, applies_to: ev.target.value })}><option value="TODAS">Todas</option><option value="UADE">UADE</option><option value="OTRAS">Otras universidades</option></select>}</Campo>
                 <Campo etiqueta="Abre">{(q) => <input {...q} type="date" required value={p.opens_at} onChange={(ev) => setP({ ...p, opens_at: ev.target.value })} />}</Campo>
                 <Campo etiqueta="Vence">{(q) => <input {...q} type="date" required min={p.opens_at} value={p.due_at} onChange={(ev) => setP({ ...p, due_at: ev.target.value })} />}</Campo>
-                <Campo etiqueta="Avance del ciclo (%)">{(q) => <input {...q} inputMode="numeric" required pattern="[1-9][0-9]?|100" value={p.cycle_progress_pct} onChange={(ev) => setP({ ...p, cycle_progress_pct: ev.target.value })} />}</Campo>
+                <Campo etiqueta="Avance del ciclo (%)" ayuda="Parte del año ya cursada.">{(q) => <input {...q} inputMode="numeric" required pattern="[1-9][0-9]?|100" value={p.cycle_progress_pct} onChange={(ev) => setP({ ...p, cycle_progress_pct: ev.target.value })} />}</Campo>
                 <button className="boton" disabled={ocupado}>Crear período</button>
               </form>
             </section>
@@ -308,8 +307,8 @@ export function Usuarios() {
               <form className="pila" onSubmit={(ev) => { ev.preventDefault(); hacer(async () => { await db.rpc('asignar_rol', { p_profile: u.id, p_role: u.role, p_university: u.university_id || null, p_partner: u.partner_id || null }); setU(null); r.recargar() }, 'Perfil actualizado.') }}>
                 <p className="tenue chico">{u.email}</p>
                 <Campo etiqueta="Perfil">{(p) => <select {...p} value={u.role} onChange={(ev) => setU({ ...u, role: ev.target.value })}>{Object.entries(ROLES).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</Campo>
-                {u.role === 'REFERENTE_UNIVERSITARIO' && <Campo etiqueta="Universidad" ayuda="Va a ver solo a los aspirantes y becados de esta universidad.">{(p) => <select {...p} required value={u.university_id} onChange={(ev) => setU({ ...u, university_id: ev.target.value })}><option value="">Elegí</option>{unis.map((y: any) => <option key={y.id} value={y.id}>{y.name}</option>)}</select>}</Campo>}
-                {u.role === 'ALIADO_ESTRATEGICO' && <Campo etiqueta="Institución aliada" ayuda="Va a ver solo la etapa de las personas que derivó.">{(p) => <select {...p} required value={u.partner_id} onChange={(ev) => setU({ ...u, partner_id: ev.target.value })}><option value="">Elegí</option>{aliados.map((y: any) => <option key={y.id} value={y.id}>{y.name}</option>)}</select>}</Campo>}
+                {u.role === 'REFERENTE_UNIVERSITARIO' && <Campo etiqueta="Universidad" ayuda="Ve solo a los de esta universidad.">{(p) => <select {...p} required value={u.university_id} onChange={(ev) => setU({ ...u, university_id: ev.target.value })}><option value="">Elegí</option>{unis.map((y: any) => <option key={y.id} value={y.id}>{y.name}</option>)}</select>}</Campo>}
+                {u.role === 'ALIADO_ESTRATEGICO' && <Campo etiqueta="Institución aliada" ayuda="Ve solo la etapa de sus referidos.">{(p) => <select {...p} required value={u.partner_id} onChange={(ev) => setU({ ...u, partner_id: ev.target.value })}><option value="">Elegí</option>{aliados.map((y: any) => <option key={y.id} value={y.id}>{y.name}</option>)}</select>}</Campo>}
                 <button className="boton" disabled={ocupado}>Guardar perfil</button>
               </form>
             </Dialogo>
@@ -322,8 +321,40 @@ export function Usuarios() {
 
 // ------------------------------------------------------------------ Auditoría
 const ACCION: Record<string, string> = { INSERT: 'Alta', UPDATE: 'Cambio', DELETE: 'Baja' }
-const corto = (v: unknown) => { const s = v == null ? 'vacío' : typeof v === 'object' ? JSON.stringify(v) : String(v); return s.length > 60 ? s.slice(0, 57) + '…' : s }
-const cambios = (x: any) => Object.entries(x.diff_json as Record<string, { antes: unknown; despues: unknown }>).filter(([k]) => !['id', 'created_at'].includes(k))
+/** Nombres de los datos como los conoce el equipo. Los que no están acá son internos y no se muestran. */
+const DATOS: Record<string, string> = {
+  status: 'Estado', full_name: 'Nombre', email: 'Correo', dni: 'DNI', cuil_cuit: 'CUIL', phone: 'Teléfono', address: 'Domicilio', locality: 'Localidad', school: 'Escuela', role: 'Perfil', active: 'Activo', email_verified: 'Correo confirmado',
+  personal_json: 'Datos personales', edu_data_json: 'Estudios', initial_socio_json: 'Datos del hogar', referral_channel: 'Canal de llegada', rejection_reason: 'Motivo', recontact: 'Re-contacto', sworn_at: 'Declaración jurada', submitted_at: 'Envío',
+  doc_type: 'Documento', file_name: 'Archivo', reviewer_notes: 'Corrección pedida', attended: 'Asistió', checked_in_at: 'Hora de llegada', reminded_at: 'Recordatorio', taken_at: 'Rendido', started_at: 'Empezó', score: 'Puntaje', passed_filter: 'Superó el corte',
+  needs_workshop: 'Va al taller', workshop_attended: 'Fue al taller', workshop_notes: 'Notas del taller', scheduled_for: 'Fecha de la visita', visited_at: 'Visita', nosis_summary_json: 'Informe Nosis', field_visit_json: 'Relevamiento',
+  discrepancies_json: 'Diferencias', suggested_verdict: 'Dictamen sugerido', final_verdict: 'Dictamen', verdict_notes: 'Fundamento', verdict_at: 'Fecha del dictamen', zone: 'Zona', priority_rank: 'Orden',
+  uni_checklist_json: 'Papeles recibidos', uni_docs_complete: 'Papeles completos', uni_docs_missing: 'Qué falta entregar', exam_scores_json: 'Notas del ingreso', admission_status: 'Condición', updated_by_uni_at: 'Carga de la universidad',
+  cohort_year: 'Año de ingreso', study_year: 'Año de cursada', scholarship_pct: 'Cobertura', risk_level: 'Semáforo', gpa: 'Promedio', subjects_total: 'Materias aprobadas', subjects_last_term: 'Materias del cuatrimestre', is_regular: 'Alumno regular',
+  regular_confirmed_at: 'Regularidad confirmada', history_notes: 'Antecedentes', attendance_pct: 'Asistencia', study_groups: 'Grupos de estudio', gpa_partial: 'Promedio', subjects_in_progress: 'Materias en curso', subjects_passed: 'Materias aprobadas',
+  finals_taken: 'Finales rendidos', finals_passed: 'Finales aprobados', academic_self_rating: 'Autoevaluación', social_inclusion_json: 'Integración y ánimo', socio_change: 'Situación del hogar', difficulties: 'Dificultades', psychosocial_flag: 'Pidió acompañamiento',
+  academic_rating: 'Rendimiento', attendance_rating: 'Asistencia', participation_rating: 'Participación', dropout_risk_flag: 'Riesgo de abandono', observations: 'Observaciones', category: 'Tipo', intervention_date: 'Fecha', notes_private: 'Bitácora',
+  psychosocial_referred: 'Derivación', rule: 'Alerta', severity: 'Nivel', detail: 'Detalle', resolved_at: 'Resuelta', resolution_note: 'Cómo se resolvió', plan_text: 'Plan', plan_owner: 'Responsable', plan_review_at: 'Revisión del plan', plan_at: 'Fecha del plan',
+  year: 'Año', resolution: 'Resolución', notes: 'Notas', exception_letter: 'Carta de excepción', exception_reason: 'Fundamento de la excepción', automatic: 'Automática', opened_at: 'Apertura', max_applicants: 'Tope de inscripciones',
+  scholarship_quota: 'Cupo de becas', open_at: 'Abre', close_at: 'Cierra', opens_at: 'Abre', due_at: 'Vence', rules_json: 'Requisitos', name: 'Nombre', career_name: 'Carrera', is_compatible: 'Tiene beca', has_tutor_program: 'Con tutores', value: 'Valores', title: 'Tarea',
+  assignee: 'Responsable', priority: 'Prioridad', done: 'Hecha', starts_at: 'Empieza', ends_at: 'Termina', progress: 'Avance', kind: 'Tipo', contact_email: 'Contacto', visit_dates: 'Visitas', historical_yield: 'Años anteriores', reminder_sent_at: 'Recordatorio anual',
+  place: 'Lugar', capacity: 'Lugares', closed: 'Cerrada', applies_to: 'Para', cycle_progress_pct: 'Avance del ciclo', university_name: 'Universidad', description: 'Descripción',
+}
+const CODIGOS: Record<string, string> = { ...ESTADOS, ...ROLES, ...DOCS, ...REGLAS, ...MOTIVO_CORTO, ...CANALES, ...CAMBIOS, ...INTERVENCIONES, ALTA: 'Alta', MEDIA: 'Media', BAJA: 'Baja', TODAS: 'Todas', OTRAS: 'Otras', COLEGIO: 'Colegio', VICARIA: 'Vicaría',
+  BIMESTRAL: 'Bimestral', MENSUAL: 'Mensual', CUATRIMESTRAL: 'Cuatrimestral' }
+const legible = (v: unknown): string => {
+  if (v == null || v === '') return 'vacío'
+  if (typeof v === 'boolean') return v ? 'sí' : 'no'
+  if (typeof v === 'object') return 'actualizado'                 // el contenido se ve en el legajo
+  const s = String(v)
+  if (/^\d{4}-\d\d-\d\dT/.test(s)) return fechaHora(s)
+  if (/^\d{4}-\d\d-\d\d$/.test(s)) return diaCorto(s)
+  return CODIGOS[s] ?? (s.length > 60 ? s.slice(0, 57) + '…' : s.replace(/\.$/, ''))
+}
+const cambios = (x: any) => Object.entries(x.diff_json as Record<string, { antes: unknown; despues: unknown }>).filter(([k, v]) => DATOS[k] && !(x.action !== 'UPDATE' && (v.despues ?? v.antes) == null))
+const frase = (x: any, [k, v]: [string, { antes: unknown; despues: unknown }]) => {
+  const a = legible(v.antes), b = legible(v.despues)
+  return x.action === 'INSERT' ? b : x.action === 'DELETE' ? a : b === 'actualizado' || a === 'vacío' ? b : `de ${a} a ${b}`
+}
 export function Auditoria() {
   const { db } = usarSesion()
   const r = usarDatos(() => db.rpc<any[]>('auditoria', { p_limite: 400 }))
@@ -337,7 +368,7 @@ export function Auditoria() {
         <>
           <Encabezado titulo="Auditoría" bajada="Últimos 400 movimientos. No se puede editar ni borrar.">
             <Exportar nombre="auditoria" titulo="Auditoría" columnas={['Fecha', 'Quién', 'Perfil', 'Qué', 'Acción', 'Detalle']}
-              filas={() => filas.map((x) => [new Date(x.created_at).toLocaleString('es-AR'), x.actor, ROLES[x.actor_role] ?? 'Sistema', TABLAS[x.entity] ?? x.entity, ACCION[x.action], cambios(x).map(([k, v]) => `${k}: ${corto(v.antes)} > ${corto(v.despues)}`).join('; ')])} />
+              filas={() => filas.map((x) => [new Date(x.created_at).toLocaleString('es-AR'), x.actor, ROLES[x.actor_role] ?? 'Sistema', TABLAS[x.entity] ?? x.entity, ACCION[x.action], cambios(x).map((c) => `${DATOS[c[0]]}: ${frase(x, c)}`).join('; ')])} />
           </Encabezado>
           <div className="filtros"><Campo etiqueta="Mostrar">{(p) => <select {...p} value={ent} onChange={(ev) => { setEnt(ev.target.value); setVer(50) }}><option value="">Todo</option>{entidades.map((k) => <option key={k} value={k}>{TABLAS[k] ?? k}</option>)}</select>}</Campo></div>
           <div className="panel liso">
@@ -345,7 +376,7 @@ export function Auditoria() {
               { t: 'Cuándo', v: (x) => <span style={{ whiteSpace: 'nowrap' }}>{fechaHora(x.created_at)}</span> },
               { t: 'Quién', v: (x) => <><b>{x.actor}</b><br /><span className="mini tenue">{ROLES[x.actor_role] ?? 'Proceso automático'}</span></> },
               { t: 'Qué', v: (x) => <>{TABLAS[x.entity] ?? x.entity}<br /><span className="mini tenue">{ACCION[x.action]}</span></> },
-              { t: 'Detalle', v: (x) => { const c = cambios(x); return <span className="diff" style={{ whiteSpace: 'normal' }}>{c.slice(0, 3).map(([k, v]) => <span key={k}><b>{k}</b>: {x.action === 'UPDATE' ? `${e(String(v.antes ?? 'vacío'))} a ${e(corto(v.despues))}` : corto(x.action === 'DELETE' ? v.antes : v.despues)}. </span>)}{c.length > 3 && `y ${c.length - 3} campos más`}</span> } },
+              { t: 'Detalle', v: (x) => { const c = cambios(x); return <span className="diff" style={{ whiteSpace: 'normal' }}>{c.slice(0, 3).map((y) => <span key={y[0]}><b>{DATOS[y[0]]}:</b> {frase(x, y)}. </span>)}{c.length > 3 && `Y ${c.length - 3} datos más.`}{!c.length && 'Asignación interna.'}</span> } },
             ]} />
           </div>
           {filas.length > ver && <p style={{ marginTop: 14 }}><button className="boton borde" onClick={() => setVer(ver + 50)}>Ver 50 más</button> <span className="mini tenue" style={{ marginLeft: 8 }}>Se ven {ver} de {filas.length}. La descarga los incluye todos.</span></p>}

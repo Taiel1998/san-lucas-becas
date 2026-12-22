@@ -6,7 +6,7 @@ const SIN_VARY = { ignoreVary: true }   // el servidor puede variar por Origin; 
 
 self.addEventListener('install', (ev) => { self.skipWaiting(); ev.waitUntil(caches.open(CACHE).then((c) => c.add(new Request('./', { cache: 'reload' })).catch(() => {}))) })
 self.addEventListener('activate', (ev) => {
-  ev.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
+  ev.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('slb-') && k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()))
 })
 
 // La primera visita descarga todo antes de que este archivo tome el control: la página avisa qué

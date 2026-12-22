@@ -14,7 +14,7 @@ export default function Pastoral() {
       return (
         <>
           <Encabezado titulo="Mi célula" bajada={<>{lista.length} becados a tu cargo{criticos > 0 && <>, {criticos} con alerta crítica</>}. La bitácora es privada.</>} />
-          {lista.length === 0 && <div className="panel"><Vacio titulo="Todavía no tenés becados asignados">La Fundación arma las células de acompañamiento.</Vacio></div>}
+          {lista.length === 0 && <div className="panel"><Vacio titulo="Todavía no tenés becados asignados">La Fundación te los asigna.</Vacio></div>}
           <div className="grilla" style={{ '--min': '300px' } as any}>
             {lista.map((x) => {
               const ult = x.interventions[0]

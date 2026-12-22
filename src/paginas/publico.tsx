@@ -1,8 +1,8 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { dia, pesos } from '../lib/formato'
 import { usarSesion } from '../sesion'
-import { Avatar, Campo, Marca, usarAviso, usarDatos } from '../ui'
+import { Avatar, Campo, Clave, Form, Marca, usarAccion, usarAviso, usarDatos } from '../ui'
 import { Icono } from '../iconos'
 import logo from '../assets/logo-san-lucas.webp'
 
@@ -13,13 +13,13 @@ const PASOS: [string, string, string, string][] = [
   ['casa', '', 'Visita a tu casa', 'Con dos voluntarios'],
   ['becados', '', 'Ingreso a la universidad', 'Y empieza tu beca'],
 ]
-const REQUISITOS = ['Menos de 21 años', 'Argentina o argentino, nativo o naturalizado', 'Secundario sin materias pendientes', 'Sin sanciones en los últimos 3 años', 'Una familia que acompañe tus estudios']
+const REQUISITOS = ['Menos de 21 años', 'Nacionalidad argentina', 'Secundario sin materias pendientes', 'Sin sanciones en los últimos 3 años', 'Una familia que acompañe tus estudios']
 const FAQ: [string, string][] = [
   ['¿Cuánto cuesta postularme?', 'Nada. La postulación y todo el proceso son gratuitos.'],
-  ['¿Qué necesito para empezar?', 'Un correo electrónico que revises seguido, tu DNI y tu CUIL. Para el final del formulario vas a necesitar saber cuánto ingresa por mes en tu casa.'],
-  ['¿Puedo completar el formulario en varias veces?', 'Sí. Cada sección se guarda. El test de lectura es distinto: se rinde una sola vez y tiene tiempo límite, así que empezalo cuando tengas un rato tranquilo.'],
-  ['¿Qué pasa si no quedo?', 'Te decimos el motivo apenas enviás la postulación o cuando termina cada etapa. En varios casos podés volver a postularte en la convocatoria siguiente.'],
-  ['¿Quién ve mis datos?', 'Solo el equipo de la Fundación que evalúa tu postulación. La universidad ve tu nombre, tu DNI y lo que le entregás a ella. Nunca ve los ingresos de tu familia.'],
+  ['¿Qué necesito para empezar?', 'Tu correo, tu DNI, tu CUIL y saber cuánto ingresa por mes en tu casa.'],
+  ['¿Puedo completar el formulario en varias veces?', 'Sí, cada sección se guarda. El test de lectura no: se rinde una sola vez y tiene tiempo límite.'],
+  ['¿Qué pasa si no quedo?', 'Te decimos el motivo. En varios casos podés volver a postularte en la convocatoria siguiente.'],
+  ['¿Quién ve mis datos?', 'El equipo de la Fundación. La universidad ve tu nombre, tu DNI y lo que le entregás a ella, nunca los ingresos de tu familia.'],
 ]
 
 const sinTildes = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
@@ -86,6 +86,7 @@ export function Portada() {
         </div>
       </div>
 
+      <main>
       <section className="seccion">
         <h2>El recorrido</h2>
         <ol className="camino">
@@ -115,11 +116,11 @@ export function Portada() {
               <div className="fila" style={{ flexWrap: 'nowrap' }}><span className="ficha-i azul"><Icono n="edificio" t={22} /></span><div><h3>{c.university_name}</h3><p className="mini tenue">Cierra el {dia(c.close_at)}</p></div></div>
               <p><span className="cifra" style={{ fontSize: '2.25rem', color: 'var(--tinta)', lineHeight: 1 }}>{c.places_left}</span> <span className="chico tenue">lugares</span></p>
               <div className="chips">
-                <span className="chip"><Icono n="persona" t={15} />{c.rules.edad_min} a {c.rules.edad_max} años</span>
-                <span className="chip"><Icono n="estudio" t={15} />{c.rules.promedio_min ? `Promedio ${c.rules.promedio_min}+` : 'Sin promedio mínimo'}</span>
-                <span className="chip"><Icono n="lugar" t={15} />Hasta {c.rules.radio_km} km</span>
-                <span className="chip"><Icono n="casa" t={15} />Hasta {pesos(c.rules.ingreso_per_capita_max)} por integrante</span>
+                <span className="chip"><Icono n="estudio" t={16} />{c.rules.promedio_min ? `Promedio de ${c.rules.promedio_min} o más` : 'Sin promedio mínimo'}</span>
               </div>
+              <details className="mas"><summary>Ver requisitos</summary>
+                <ul className="vinetas chico"><li>De {c.rules.edad_min} a {c.rules.edad_max} años</li><li>Vivir a menos de {c.rules.radio_km} km</li><li>Ingreso por persona de tu casa: hasta {pesos(c.rules.ingreso_per_capita_max)}</li></ul>
+              </details>
             </article>
           ))}
           {conv.datos?.length === 0 && <p className="tenue">En este momento no hay convocatorias abiertas.</p>}
@@ -136,6 +137,7 @@ export function Portada() {
         <h2>Preguntas frecuentes</h2>
         <div>{FAQ.map(([p, r]) => <details key={p} className="faq"><summary>{p}</summary><p>{r}</p></details>)}</div>
       </section>
+      </main>
       <footer className="pie"><Marca /><span>Plataforma desarrollada por el equipo Impulso de UADE para la competencia 2026.</span></footer>
     </>
   )
@@ -153,37 +155,27 @@ export function Acceso({ registro = false }: { registro?: boolean }) {
   const { db, recargar } = usarSesion()
   const nav = useNavigate()
   const avisar = usarAviso()
+  const { hacer, ocupado: entrando } = usarAccion()
   const [paso, setPaso] = useState<'datos' | 'codigo' | 'olvido' | 'nueva'>('datos')
   const [f, setF] = useState({ nombre: '', email: '', clave: '', codigo: '' })
   const [codigoDemo, setCodigoDemo] = useState<string>()
-  const [error, setError] = useState('')
-  const [ocupado, setOcupado] = useState(false)
   const c = (k: keyof typeof f) => (ev: { target: { value: string } }) => setF({ ...f, [k]: ev.target.value })
+  const claveCorta = () => ({ clave: f.clave.length < 8 ? 'Tiene que tener al menos 8 caracteres.' : '' })
+  const donde: [RegExp, string][] = [[/código/i, 'codigo'], [/cuenta con ese correo/i, 'email']]
 
-  async function intentar(accion: () => Promise<void>) {
-    setError(''); setOcupado(true)
-    try { await accion() } catch (err: any) {
-      if (err.message === 'SIN_VERIFICAR') { setCodigoDemo((await db.reenviar(f.email).catch(() => ({} as any))).codigoDemo); setPaso('codigo') }
-      else setError(err.message ?? 'No se pudo completar. Probá de nuevo.')
-    } finally { setOcupado(false) }
-  }
   const entrar = async (email: string, clave: string, destino = '/') => { await db.ingresar(email, clave); await recargar(); nav(destino) }
-  const enviar = (ev: FormEvent) => {
-    ev.preventDefault()
-    if (paso === 'codigo') return intentar(async () => { await db.verificar(f.email, f.codigo); await entrar(f.email, f.clave, '/postulacion') })
-    if (paso === 'olvido') return intentar(async () => { setCodigoDemo((await db.recuperar(f.email)).codigoDemo); setF({ ...f, clave: '', codigo: '' }); setPaso('nueva') })
-    if (paso === 'nueva') {
-      if (f.clave.length < 8) return setError('La clave tiene que tener al menos 8 caracteres.')
-      return intentar(async () => { await db.restablecer(f.email, f.codigo, f.clave); await entrar(f.email, f.clave) })
+  const ingresar = async () => {
+    try { await entrar(f.email, f.clave) } catch (err: any) {
+      if (err.message !== 'SIN_VERIFICAR') throw err
+      setCodigoDemo((await db.reenviar(f.email).catch(() => ({} as any))).codigoDemo); setPaso('codigo')
     }
-    if (!registro) return intentar(() => entrar(f.email, f.clave))
-    if (f.nombre.trim().split(/\s+/).length < 2) return setError('Escribí tu nombre y tu apellido, como figuran en tu DNI.')
-    if (f.clave.length < 8) return setError('La clave tiene que tener al menos 8 caracteres.')
-    return intentar(async () => { setCodigoDemo((await db.registrar(f.email, f.clave, f.nombre.trim())).codigoDemo); setPaso('codigo') })
   }
+  const demo = (texto: ReactNode) => db.modo === 'demo' && <p className="nota ambar">{texto}</p>
+  const codigo = (etiqueta: string) => <Campo etiqueta={etiqueta} n="codigo">{(p) => <input {...p} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={f.codigo} onChange={c('codigo')} required autoFocus />}</Campo>
+  const correo = <Campo etiqueta="Correo electrónico" n="email">{(p) => <input {...p} type="email" autoComplete="email" value={f.email} onChange={c('email')} required />}</Campo>
 
   return (
-    <div className="acceso">
+    <main className="acceso">
       <aside className="lado">
         <Emblema />
         <p className="lema"><b>Fundación Pastoral</b><span>Universitaria San Lucas</span></p>
@@ -192,60 +184,65 @@ export function Acceso({ registro = false }: { registro?: boolean }) {
       <div className="formulario">
       <div className="pila" style={{ width: 'min(440px, 100%)', '--g': '18px' } as any}>
         <div className="solo-angosto"><Marca /></div>
-        <form className="panel pila" onSubmit={enviar} noValidate={false}>
-          {paso === 'codigo' ? (
-            <>
-              <h1>Confirmá tu correo</h1>
-              <p className="tenue chico">Te enviamos un código de 6 números a {f.email}.</p>
-              {codigoDemo && <p className="nota ambar">Modo demo: no se envían correos. Tu código es <b>{codigoDemo}</b>.</p>}
-              <Campo etiqueta="Código de verificación" error={error || undefined}>{(p) => <input {...p} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={f.codigo} onChange={c('codigo')} required autoFocus />}</Campo>
-              <button className="boton ancho" disabled={ocupado}>Confirmar y entrar</button>
-              <p className="chico tenue">¿No te llegó? <button type="button" className="enlace" disabled={ocupado} onClick={() => intentar(async () => { setCodigoDemo((await db.reenviar(f.email)).codigoDemo); avisar('Te enviamos un código nuevo.') })}>Enviar de nuevo</button></p>
-            </>
-          ) : paso === 'olvido' ? (
-            <>
-              <h1>Recuperá tu clave</h1>
-              <p className="tenue chico">Escribí el correo con el que te registraste y te enviamos un código.</p>
-              <Campo etiqueta="Correo electrónico">{(p) => <input {...p} type="email" autoComplete="email" value={f.email} onChange={c('email')} required autoFocus />}</Campo>
-              {error && <p className="nota rojo" role="alert">{error}</p>}
-              <button className="boton ancho" disabled={ocupado}>Enviarme el código</button>
-              <p className="chico"><button type="button" className="enlace" onClick={() => { setError(''); setPaso('datos') }}>Volver a ingresar</button></p>
-            </>
-          ) : paso === 'nueva' ? (
-            <>
-              <h1>Elegí una clave nueva</h1>
-              <p className="tenue chico">Si {f.email} tiene una cuenta, ya le llegó un código de 6 números.</p>
-              {db.modo === 'demo' && <p className="nota ambar">{codigoDemo ? <>Modo demo: no se envían correos. Tu código es <b>{codigoDemo}</b>.</> : 'Modo demo: no hay una cuenta confirmada con ese correo.'}</p>}
-              <Campo etiqueta="Código recibido">{(p) => <input {...p} inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={f.codigo} onChange={c('codigo')} required autoFocus />}</Campo>
-              <Campo etiqueta="Clave nueva" ayuda="Al menos 8 caracteres.">{(p) => <input {...p} type="password" autoComplete="new-password" value={f.clave} onChange={c('clave')} required />}</Campo>
-              {error && <p className="nota rojo" role="alert">{error}</p>}
-              <button className="boton ancho" disabled={ocupado}>Guardar y entrar</button>
-              <p className="chico"><button type="button" className="enlace" onClick={() => { setError(''); setPaso('datos') }}>Volver a ingresar</button></p>
-            </>
-          ) : (
-            <>
-              <h1>{registro ? 'Creá tu cuenta' : 'Ingresá'}</h1>
-              {registro && <Campo etiqueta="Nombre y apellido">{(p) => <input {...p} autoComplete="name" value={f.nombre} onChange={c('nombre')} required />}</Campo>}
-              <Campo etiqueta="Correo electrónico">{(p) => <input {...p} type="email" autoComplete="email" value={f.email} onChange={c('email')} required />}</Campo>
-              <Campo etiqueta="Clave" ayuda={registro ? 'Al menos 8 caracteres.' : undefined}>{(p) => <input {...p} type="password" autoComplete={registro ? 'new-password' : 'current-password'} value={f.clave} onChange={c('clave')} required />}</Campo>
-              {error && <p className="nota rojo" role="alert">{error}</p>}
-              <button className="boton ancho" disabled={ocupado}>{registro ? 'Crear cuenta' : 'Ingresar'}</button>
-              <p className="chico tenue">{registro ? <>¿Ya tenés cuenta? <Link to="/ingresar">Ingresá</Link></> : <>¿Querés postularte? <Link to="/registro">Creá tu cuenta</Link></>}</p>
-              {!registro && <p className="chico"><button type="button" className="enlace" onClick={() => { setError(''); setPaso('olvido') }}>Olvidé mi clave</button></p>}
-            </>
-          )}
-        </form>
+        {paso === 'codigo' ? (
+          <Form key="codigo" className="panel pila" ubicar={donde} enviar={async () => { await db.verificar(f.email, f.codigo); await entrar(f.email, f.clave, '/postulacion') }}>{(ocupado) => <>
+            <h1>Confirmá tu correo</h1>
+            <p className="tenue chico">Te enviamos un código de 6 números a <b>{f.email}</b>.</p>
+            {codigoDemo && demo(<>Modo demo: no se envían correos. Tu código es <b>{codigoDemo}</b>.</>)}
+            {codigo('Código de verificación')}
+            <button className="boton ancho" disabled={ocupado}>Confirmar y entrar</button>
+            <div className="fila entre chico"><button type="button" className="enlace" disabled={entrando} onClick={() => hacer(async () => { setCodigoDemo((await db.reenviar(f.email)).codigoDemo) }, 'Te enviamos un código nuevo.')}>Enviar de nuevo</button>
+              <button type="button" className="enlace" onClick={() => { setF({ ...f, codigo: '' }); setPaso('datos') }}>Cambiar el correo</button></div>
+          </>}</Form>
+        ) : paso === 'olvido' ? (
+          <Form key="olvido" className="panel pila" enviar={async () => { setCodigoDemo((await db.recuperar(f.email)).codigoDemo); setF({ ...f, clave: '', codigo: '' }); setPaso('nueva') }}>{(ocupado) => <>
+            <h1>Recuperá tu clave</h1>
+            <p className="tenue chico">Te enviamos un código a tu correo.</p>
+            {correo}
+            <button className="boton ancho" disabled={ocupado}>Enviarme el código</button>
+            <p className="chico"><button type="button" className="enlace" onClick={() => setPaso('datos')}>Volver a ingresar</button></p>
+          </>}</Form>
+        ) : paso === 'nueva' ? (
+          <Form key="nueva" className="panel pila" ubicar={donde} revisar={claveCorta} enviar={async () => { await db.restablecer(f.email, f.codigo, f.clave); await entrar(f.email, f.clave); avisar('Clave cambiada.') }}>{(ocupado) => <>
+            <h1>Elegí una clave nueva</h1>
+            <p className="tenue chico">Si <b>{f.email}</b> tiene cuenta, ya le llegó un código de 6 números.</p>
+            {demo(codigoDemo ? <>Modo demo: no se envían correos. Tu código es <b>{codigoDemo}</b>.</> : 'Modo demo: no hay una cuenta confirmada con ese correo.')}
+            {codigo('Código recibido')}
+            <Clave etiqueta="Clave nueva" ayuda="Al menos 8 caracteres." autoComplete="new-password" valor={f.clave} cambiar={c('clave')} />
+            <button className="boton ancho" disabled={ocupado}>Guardar y entrar</button>
+            <p className="chico"><button type="button" className="enlace" onClick={() => setPaso('datos')}>Volver a ingresar</button></p>
+          </>}</Form>
+        ) : registro ? (
+          <Form key="registro" className="panel pila" ubicar={donde}
+            revisar={() => ({ ...claveCorta(), nombre: f.nombre.trim().split(/\s+/).length < 2 ? 'Escribí tu nombre y tu apellido, como en tu DNI.' : '' })}
+            enviar={async () => { setCodigoDemo((await db.registrar(f.email, f.clave, f.nombre.trim())).codigoDemo); setPaso('codigo') }}>{(ocupado) => <>
+            <h1>Creá tu cuenta</h1>
+            <Campo etiqueta="Nombre y apellido" n="nombre">{(p) => <input {...p} autoComplete="name" value={f.nombre} onChange={c('nombre')} required />}</Campo>
+            {correo}
+            <Clave etiqueta="Clave" ayuda="Al menos 8 caracteres." autoComplete="new-password" valor={f.clave} cambiar={c('clave')} />
+            <button className="boton ancho" disabled={ocupado}>Crear cuenta</button>
+            <p className="chico tenue">¿Ya tenés cuenta? <Link to="/ingresar">Ingresá</Link></p>
+          </>}</Form>
+        ) : (
+          <Form key="ingreso" className="panel pila" enviar={ingresar}>{(ocupado) => <>
+            <h1>Ingresá</h1>
+            {correo}
+            <Clave etiqueta="Clave" autoComplete="current-password" valor={f.clave} cambiar={c('clave')} />
+            <button className="boton ancho" disabled={ocupado}>Ingresar</button>
+            <div className="fila entre chico alto"><button type="button" className="enlace" onClick={() => setPaso('olvido')}>Olvidé mi clave</button><Link className="enlace" to="/registro">Crear una cuenta</Link></div>
+          </>}</Form>
+        )}
         {!import.meta.env.VITE_SUPABASE_URL && db.modo === 'demo' && paso === 'datos' && !registro && (
           <div className="panel pila" style={{ '--g': '12px' } as any}>
             <div><h2 style={{ fontSize: '1.0625rem' }}>Probar la demo</h2><p className="mini tenue">Solo en modo demo. Personas ficticias, clave demo1234.</p></div>
             <div className="cuentas-demo">
-              {CUENTAS.map(([t, d, email]) => <button key={email} type="button" disabled={ocupado} onClick={() => intentar(() => entrar(email, 'demo1234'))}><Avatar nombre={d + ' ' + t} /><span>{t}<span>{d}</span></span></button>)}
+              {CUENTAS.map(([t, d, email]) => <button key={email} type="button" disabled={entrando} onClick={() => hacer(() => entrar(email, 'demo1234'))}><Avatar nombre={d + ' ' + t} /><span>{t}<span>{d}</span></span></button>)}
             </div>
           </div>
         )}
         <p className="chico" style={{ textAlign: 'center' }}><Link className="enlace" to="/">Volver al inicio</Link></p>
       </div>
       </div>
-    </div>
+    </main>
   )
 }

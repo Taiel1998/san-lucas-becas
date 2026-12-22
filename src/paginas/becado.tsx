@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { Link, Navigate, Route, Routes } from 'react-router-dom'
-import { CAMBIOS, dia, diasHasta, nota, primerNombre, REGLAS } from '../lib/formato'
+import { CAMBIOS, dia, diasHasta, fueraDe, nota, primerNombre, REGLAS } from '../lib/formato'
 import { usarSesion } from '../sesion'
-import { Anillo, Campo, Carga, Datos, Dialogo, Documentos, Encabezado, Escala, Riesgo, Sello, SiNo, Tabla, usarAccion, usarBorrador, usarDatos, Vacio } from '../ui'
+import { Anillo, Campo, Carga, Datos, Dialogo, Documentos, Encabezado, Escala, Form, Riesgo, Sello, SiNo, Tabla, usarAccion, usarBorrador, usarDatos, Vacio } from '../ui'
 import { Icono } from '../iconos'
 
 type P = { d: any; recargar: () => void }
@@ -39,7 +39,7 @@ function MiBeca({ d, recargar }: P) {
   const [titulo, explica] = TITULO[b.risk_level]
   return (
     <>
-      <Encabezado titulo={`Hola, ${primerNombre(perfil!.full_name)}`} bajada={<>{b.career_name}, {b.study_year}.º año, {b.university_name}.</>}><Sello k={b.status} /></Encabezado>
+      <Encabezado titulo={`Hola, ${primerNombre(perfil!.full_name)}`} bajada={<>{b.career_name}, {b.study_year}.º año, {b.university_name}.</>}>{!activa && <Sello k={b.status} />}</Encabezado>
       <div className="dos">
         <div className="pila">
           <section className="estado" data-n={b.risk_level}><Riesgo n={b.risk_level} grande /><div><h2>{titulo}</h2><p>{explica}</p></div></section>
@@ -48,7 +48,7 @@ function MiBeca({ d, recargar }: P) {
               {d.alerts.length > 0 && (
                 <ul className="lista-alertas">{d.alerts.map((a: any) => <li key={a.rule} data-s={a.severity}><b>{REGLAS[a.rule] ?? a.rule}</b><span>{a.detail}</span></li>)}</ul>
               )}
-              {d.other_notes > 0 && <p className="nota ambar">Tu equipo de acompañamiento registró {d.other_notes === 1 ? 'una observación' : `${d.other_notes} observaciones`} sobre tu cursada. Se van a comunicar con vos para conversarlo.</p>}
+              {d.other_notes > 0 && <p className="nota ambar">Tu equipo registró {d.other_notes === 1 ? 'una observación' : `${d.other_notes} observaciones`} sobre tu cursada. Te van a contactar.</p>}
             </section>
           )}
 
@@ -79,7 +79,6 @@ function MiBeca({ d, recargar }: P) {
               { t: 'Período', v: (f: any) => <b>{d.periods.find((p: any) => p.id === f.period)?.name ?? f.period}</b> },
               { t: 'Asistencia', v: (f: any) => f.attendance_pct + ' %', num: true }, { t: 'Promedio', v: (f: any) => nota(f.gpa_partial), num: true },
               { t: 'Aprobadas', v: (f: any) => f.subjects_passed, num: true }, { t: 'En curso', v: (f: any) => f.subjects_in_progress, num: true },
-              { t: 'Enviado', v: (f: any) => dia(f.created_at) },
             ]} />
           </section>
         </div>
@@ -87,7 +86,7 @@ function MiBeca({ d, recargar }: P) {
         <div className="pila">
           <section className="panel pila">
             <h2>Tu beca</h2>
-            <Datos pares={[['Cobertura', b.scholarship_pct + ' %'], ['Cohorte', b.cohort_year], ['Regularidad', b.is_regular == null ? 'Sin confirmar' : b.is_regular ? 'Alumno regular' : 'No regular'],
+            <Datos pares={[['Cobertura', b.scholarship_pct + ' %'], ['Año de ingreso', b.cohort_year], ['Alumno regular', b.is_regular == null ? 'Sin confirmar' : b.is_regular ? 'Sí' : 'No'],
               ['Tutor UADE', b.tutor_name ?? (b.university_id === 'UADE' ? 'Sin asignar' : undefined)], ['Voluntario de la Pastoral', b.volunteer_name ?? 'Sin asignar']]} />
           </section>
           {activa && (
@@ -102,7 +101,7 @@ function MiBeca({ d, recargar }: P) {
       {pide && (
         <Dialogo titulo="Pedir acompañamiento" cerrar={() => setPide(false)}>
           <div className="pila">
-            <p>Vamos a avisarle a la Fundación y a tu voluntario de la Pastoral para que se comuniquen con vos en los próximos días. No hace falta que expliques nada ahora.</p>
+            <p>La Fundación y tu voluntario de la Pastoral te van a contactar en los próximos días. No hace falta que expliques nada ahora.</p>
             <div className="fila"><button className="boton" disabled={ocupado} onClick={() => hacer(async () => { await db.rpc('pedir_acompanamiento'); setPide(false); recargar() }, 'Listo. Se van a comunicar con vos.')}>Sí, que me contacten</button>
               <button className="boton borde" onClick={() => setPide(false)}>Ahora no</button></div>
           </div>
@@ -114,7 +113,6 @@ function MiBeca({ d, recargar }: P) {
 
 function Reporte({ d, recargar }: P) {
   const { db } = usarSesion()
-  const { hacer, ocupado } = usarAccion()
   const pendientes = d.periods.filter((p: any) => !p.submitted)
   const [periodo, setPeriodo] = useState<string>(pendientes[0]?.id ?? '')
   const [resultado, setResultado] = useState<string | null>(null)
@@ -135,53 +133,53 @@ function Reporte({ d, recargar }: P) {
       </>
     )
   if (!pendientes.length)
-    return <><Encabezado titulo="Reporte de seguimiento" /><div className="panel"><Vacio titulo="No tenés reportes pendientes">Cuando se abra el próximo período te avisamos y lo vas a ver acá.</Vacio></div></>
+    return <><Encabezado titulo="Reporte de seguimiento" /><div className="panel"><Vacio titulo="No tenés reportes pendientes">Te avisamos cuando se abra el próximo.</Vacio></div></>
   const p = pendientes.find((x: any) => x.id === periodo) ?? pendientes[0]
   return (
     <>
       <Encabezado titulo="Reporte de seguimiento" bajada={<>{p.name}. Vence el {dia(p.due_at)}.</>} />
-      <form className="pila" style={{ maxWidth: 720 }} onSubmit={(ev) => {
-        ev.preventDefault()
-        hacer(async () => {
+      <Form style={{ maxWidth: 720 }}
+        revisar={() => ({ attendance_pct: fueraDe(v.attendance_pct, 0, 100), gpa_partial: fueraDe(v.gpa_partial, 0, 10), subjects_passed: fueraDe(v.subjects_passed, 0, 30), subjects_in_progress: fueraDe(v.subjects_in_progress, 0, 30),
+          finals_taken: v.finals_taken.trim() && fueraDe(v.finals_taken, 0, 30), finals_passed: v.finals_passed.trim() && (fueraDe(v.finals_passed, 0, 30) || (Number(v.finals_passed) > Number(v.finals_taken || 0) ? 'No pueden ser más que los rendidos.' : '')) })}
+        enviar={async () => {
           const nivel = await db.rpc<string>('enviar_reporte', { p_period: p.id, p: { attendance_pct: v.attendance_pct, study_groups: v.study_groups, gpa_partial: v.gpa_partial, subjects_passed: v.subjects_passed,
             subjects_in_progress: v.subjects_in_progress, finals_taken: Number(v.finals_taken) || 0, finals_passed: Number(v.finals_passed) || 0, academic_self_rating: v.academic_self_rating,
             social_inclusion_json: { integracion: v.integracion, animo: v.animo }, socio_change: v.socio_change, difficulties: v.difficulties, psychosocial_flag: v.psychosocial_flag } })
           b.limpiar(); setResultado(nivel); recargar()
-        })
-      }}>
+        }}>{(ocupado) => <>
         {pendientes.length > 1 && <Campo etiqueta="Período">{(q) => <select {...q} value={p.id} onChange={(ev) => setPeriodo(ev.target.value)}>{pendientes.map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>}</Campo>}
-        {b.hora && <p className="mini tenue">Lo que escribís queda guardado en este dispositivo hasta que lo envíes.</p>}
+        {b.hora && <p className="mini tenue">Se guarda mientras escribís.</p>}
         <section className="panel pila">
           <h2>Cursada</h2>
           <div className="grilla" style={{ '--min': '200px' } as any}>
-            <Campo etiqueta="Asistencia a clases" ayuda="Porcentaje aproximado, de 0 a 100.">{(q) => <input {...q} inputMode="numeric" required {...t('attendance_pct')} />}</Campo>
-            <Campo etiqueta="Promedio hasta ahora" ayuda="De 0 a 10.">{(q) => <input {...q} inputMode="decimal" required {...t('gpa_partial')} />}</Campo>
-            <Campo etiqueta="Materias aprobadas este año" ayuda="Contá desde marzo.">{(q) => <input {...q} inputMode="numeric" required {...t('subjects_passed')} />}</Campo>
-            <Campo etiqueta="Materias que estás cursando">{(q) => <input {...q} inputMode="numeric" required {...t('subjects_in_progress')} />}</Campo>
-            <Campo etiqueta="Finales rendidos">{(q) => <input {...q} inputMode="numeric" {...t('finals_taken')} />}</Campo>
-            <Campo etiqueta="Finales aprobados">{(q) => <input {...q} inputMode="numeric" {...t('finals_passed')} />}</Campo>
+            <Campo etiqueta="Asistencia a clases" n="attendance_pct" ayuda="Porcentaje, de 0 a 100.">{(q) => <input {...q} inputMode="numeric" required {...t('attendance_pct')} />}</Campo>
+            <Campo etiqueta="Promedio hasta ahora" n="gpa_partial" ayuda="De 0 a 10.">{(q) => <input {...q} inputMode="decimal" required {...t('gpa_partial')} />}</Campo>
+            <Campo etiqueta="Materias aprobadas este año" n="subjects_passed" ayuda="Contá desde marzo.">{(q) => <input {...q} inputMode="numeric" required {...t('subjects_passed')} />}</Campo>
+            <Campo etiqueta="Materias que estás cursando" n="subjects_in_progress">{(q) => <input {...q} inputMode="numeric" required {...t('subjects_in_progress')} />}</Campo>
+            <Campo etiqueta="Finales rendidos (opcional)" n="finals_taken">{(q) => <input {...q} inputMode="numeric" {...t('finals_taken')} />}</Campo>
+            <Campo etiqueta="Finales aprobados (opcional)" n="finals_passed">{(q) => <input {...q} inputMode="numeric" {...t('finals_passed')} />}</Campo>
           </div>
-          <SiNo etiqueta="¿Participás de grupos de estudio?" valor={v.study_groups} cambiar={(x) => b.cambiar({ study_groups: x })} />
-          <Escala etiqueta="¿Cómo te está yendo en lo académico?" valor={v.academic_self_rating} cambiar={(n) => b.cambiar({ academic_self_rating: n })} bajo="Muy mal" alto="Muy bien" />
+          <SiNo n="study_groups" etiqueta="¿Participás de grupos de estudio?" valor={v.study_groups} cambiar={(x) => b.cambiar({ study_groups: x })} />
+          <Escala n="academic_self_rating" etiqueta="¿Cómo te está yendo en lo académico?" valor={v.academic_self_rating} cambiar={(n) => b.cambiar({ academic_self_rating: n })} bajo="Muy mal" alto="Muy bien" />
         </section>
         <section className="panel pila">
           <h2>Cómo estás</h2>
-          <Escala etiqueta="¿Qué tan integrado te sentís con tus compañeros y en la universidad?" valor={v.integracion} cambiar={(n) => b.cambiar({ integracion: n })} bajo="Nada" alto="Mucho" />
-          <Escala etiqueta="¿Cómo venís de ánimo?" valor={v.animo} cambiar={(n) => b.cambiar({ animo: n })} bajo="Muy mal" alto="Muy bien" />
+          <Escala n="integracion" etiqueta="¿Qué tan integrado te sentís en la universidad?" valor={v.integracion} cambiar={(n) => b.cambiar({ integracion: n })} bajo="Nada" alto="Mucho" />
+          <Escala n="animo" etiqueta="¿Cómo venís de ánimo?" valor={v.animo} cambiar={(n) => b.cambiar({ animo: n })} bajo="Muy mal" alto="Muy bien" />
           <Campo etiqueta="¿Cambió la situación económica en tu casa?">{(q) => <select {...q} {...t('socio_change')}>{Object.entries(CAMBIOS).map(([k, x]) => <option key={k} value={k}>{x}</option>)}</select>}</Campo>
           <Campo etiqueta="¿Hay algo que te esté costando? (opcional)" ayuda="Lo leen la Fundación y tu voluntario de la Pastoral. Tu tutor no.">{(q) => <textarea {...q} {...t('difficulties')} />}</Campo>
           <label className="opcion"><input type="checkbox" checked={v.psychosocial_flag} onChange={(ev) => b.cambiar({ psychosocial_flag: ev.target.checked })} />
             <span>Quiero que me contacten para acompañamiento. <span className="tenue">Es confidencial.</span></span></label>
         </section>
-        <div><button className="boton agua" disabled={ocupado || v.study_groups == null || !v.academic_self_rating || !v.integracion || !v.animo}>Enviar reporte</button></div>
-      </form>
+        <div><button className="boton agua" disabled={ocupado}>Enviar reporte</button></div>
+      </>}</Form>
     </>
   )
 }
 
 function Renovacion({ d, recargar }: P) {
   const r = d.renewal, b = d.scholarship
-  if (!r) return <><Encabezado titulo="Renovación" /><div className="panel"><Vacio titulo="Todavía no se abrió tu renovación">La Fundación la abre al cierre del ciclo. Te avisamos y acá vas a ver qué documentación subir.</Vacio></div></>
+  if (!r) return <><Encabezado titulo="Renovación" /><div className="panel"><Vacio titulo="Todavía no se abrió tu renovación">Se abre al cierre del ciclo. Te avisamos.</Vacio></div></>
   const docsOk = r.documents.every((x: any) => x.status === 'APROBADO')
   return (
     <>
