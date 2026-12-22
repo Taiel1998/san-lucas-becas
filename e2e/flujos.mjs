@@ -13,9 +13,9 @@ const CLAVE = 'demo1234'
 const PDF = { name: 'documento.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% documento de prueba\n') }
 // Contra el Supabase local no hay código en pantalla: se lee del buzón de prueba (Mailpit).
 const CORREO = process.env.CORREO
-async function codigoPorCorreo(email) {
+async function codigoPorCorreo(email, asunto) {
   for (let i = 0; i < 40; i++) {
-    const { messages } = await fetch(`${CORREO}/api/v1/search?query=${encodeURIComponent('to:' + email)}`).then((r) => r.json())
+    const { messages } = await fetch(`${CORREO}/api/v1/search?query=${encodeURIComponent(`to:${email} subject:"${asunto}"`)}`).then((r) => r.json())
     if (messages?.length) {
       const m = await fetch(`${CORREO}/api/v1/message/${messages[0].ID}`).then((r) => r.json())
       const codigo = m.HTML.match(/>\s*(\d{6})\s*</)?.[1]
@@ -77,7 +77,7 @@ prueba('Postulante: se registra, completa el formulario, rinde el test y supera 
   await ir('/registro')
   await p.getByLabel('Nombre y apellido').fill(NUEVO.nombre); await p.getByLabel('Correo electrónico').fill(NUEVO.email); await p.getByLabel('Clave').fill(NUEVO.clave)
   await boton('Crear cuenta')
-  const codigo = CORREO ? await codigoPorCorreo(NUEVO.email) : await p.locator('.nota.ambar b').innerText()
+  const codigo = CORREO ? await codigoPorCorreo(NUEVO.email, 'activar la cuenta') : await p.locator('.nota.ambar b').innerText()
   assert.match(codigo, /^\d{6}$/, 'llega el código de verificación (en la demo, en pantalla)')
   await p.getByLabel('Código de verificación').fill(codigo); await boton('Confirmar y entrar')
   await grupo('Universidad').waitFor()
@@ -335,7 +335,7 @@ prueba('Portada: busca una carrera, ve el video y recupera una clave olvidada', 
   await p.getByLabel('Carrera').fill('astronomía'); await ve('no está entre las que cubre la beca')
   await ir('/ingresar'); await boton('Olvidé mi clave')
   await p.getByLabel('Correo electrónico').fill('becado9@demo.test'); await boton('Enviarme el código')
-  const codigo = await p.locator('.nota.ambar b').innerText()
+  const codigo = CORREO ? await codigoPorCorreo('becado9@demo.test', 'cambiar la clave') : await p.locator('.nota.ambar b').innerText()
   await p.getByLabel('Código recibido').fill('000000'); await p.getByLabel('Clave nueva').fill('clave-nueva-9'); await boton('Guardar y entrar')
   await ve('El código no coincide')
   await p.getByLabel('Código recibido').fill(codigo); await foto('01c-recuperar-clave'); await boton('Guardar y entrar')

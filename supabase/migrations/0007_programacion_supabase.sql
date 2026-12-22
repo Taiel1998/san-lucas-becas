@@ -1,5 +1,5 @@
--- SOLO Supabase, opcional: tareas automáticas con pg_cron (activar la extensión en
--- Database > Extensions). No se probó en la demo local, que no tiene pg_cron.
+-- SOLO Supabase: tareas automáticas con pg_cron. La demo local no lo tiene, así que ahí no
+-- corren solas. Los horarios están en UTC, tres horas más que en Argentina.
 create extension if not exists pg_cron;
 -- todos los días a las 06:00 (Argentina): detecta reportes vencidos y recalcula semáforos
 select cron.schedule('slb-atrasos', '0 9 * * *', $$ select public.verificar_atrasos() $$);
