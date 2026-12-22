@@ -235,7 +235,7 @@ export function Acceso({ registro = false }: { registro?: boolean }) {
             </>
           )}
         </form>
-        {db.modo === 'demo' && paso === 'datos' && !registro && (
+        {!import.meta.env.VITE_SUPABASE_URL && db.modo === 'demo' && paso === 'datos' && !registro && (
           <div className="panel pila" style={{ '--g': '12px' } as any}>
             <div><h2 style={{ fontSize: '1.0625rem' }}>Probar la demo</h2><p className="mini tenue">Solo en modo demo. Personas ficticias, clave demo1234.</p></div>
             <div className="cuentas-demo">
