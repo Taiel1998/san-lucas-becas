@@ -37,7 +37,7 @@ describe('Semáforo de riesgo', () => {
     await b.como(TUTOR, 'select enviar_ficha_tutor($1,$2,$3)', [beca, abierto, JSON.stringify({ academic_rating: 2, attendance_rating: 3, participation_rating: 2 })])
     expect(await reglas()).toEqual(['DISCREPANCIA_TUTOR'])
     expect((await nivel()).r).toBe('AMARILLO')
-    expect(await b.como(ADMIN, `select title from notifications where title like 'Lucía%'`)).toEqual([{ title: 'Lucía Fernández pasó a riesgo preventivo' }])
+    expect(await b.como(ADMIN, `select title from notifications where title like 'Lucía%'`)).toEqual([{ title: 'Lucía Fernández pasó a seguimiento preventivo' }])
     expect(await b.como('pastoral@demo.test', `select title from notifications where title like 'Lucía%'`)).toHaveLength(1)
     expect(await b.como(TUTOR, `select title from notifications`)).toHaveLength(0)
   })
@@ -91,7 +91,7 @@ describe('Previsibilidad: ritmo de materias contra la meta anual', () => {
     await en(50)
     await enviar({ subjects_passed: 1, subjects_in_progress: 2 })
     const [{ detail }] = (await b.pg.query<any>(`select detail from risk_alerts where entity_id=$1 and resolved_at is null`, [beca])).rows
-    expect(detail).toBe('Lleva 3 materias cursadas en el año. A esta altura (50% del ciclo) debería llevar 5 para llegar a las 10 que exige la renovación.')
+    expect(detail).toBe('Materias del año: 3 de las 5 esperadas a esta altura.')
   })
   it('usa el umbral que configure la Fundación', async () => {
     await b.como(ADMIN, `update settings set value = value || '{"materias_anuales":6}' where id='umbrales_renovacion'`)

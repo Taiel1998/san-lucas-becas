@@ -7,12 +7,15 @@ import m2 from '../../supabase/migrations/0002_identidad_y_becados.sql?raw'
 import m3 from '../../supabase/migrations/0003_aspirantes.sql?raw'
 import m4 from '../../supabase/migrations/0004_consultas.sql?raw'
 import m5 from '../../supabase/migrations/0005_seguridad.sql?raw'
+import m8 from '../../supabase/migrations/0008_montos_en_pesos.sql?raw'
+import m9 from '../../supabase/migrations/0009_ajustes_de_la_base.sql?raw'
+import m10 from '../../supabase/migrations/0010_alertas_y_avisos_claros.sql?raw'
 import datos from '../../supabase/datos_iniciales.sql?raw'
 import seed from '../../supabase/local/seed_demo.sql?raw'
 import { ErrorDatos, type Backend, type Consulta, type Sesion } from './backend'
 
-const VERSION = '13'
-const GUIONES = [shim, m1, m2, m3, m4, m5, datos, seed]
+const VERSION = '14'
+const GUIONES = [shim, m1, m2, m3, m4, m5, m8, m9, m10, datos, seed]
 const BASE = 'idb://san-lucas-becas-demo'
 const K_SESION = 'slb.sesion'
 const id = (s: string) => { if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error('Identificador inválido: ' + s); return `"${s}"` }
@@ -21,7 +24,7 @@ const fecha = (v: string) => v.replace(' ', 'T').replace(/([+-]\d\d)$/, '$1:00')
 const parsers = { 1700: parseFloat, 20: Number, 1184: fecha, 1114: fecha, 1082: (v: string) => v }
 
 // Funciones que solo consultan: no hace falta esperar a que se asiente nada en disco.
-const SOLO_LECTURA = /^(mi_|lista_|cartera_|tablero_|bandeja_|cola_|charlas_|convocatorias_|aliados_|portada_|indicadores_|rendimiento_|seguimiento_|nomina_|visitas_|preguntas_|buscar_|legajo$|auditoria$)/
+const SOLO_LECTURA = /^(mi_|lista_|cartera_|tablero_|bandeja_|cola_|contar_|charlas_|convocatorias_|aliados_|portada_|indicadores_|rendimiento_|seguimiento_|nomina_|visitas_|preguntas_|buscar_|legajo$|auditoria$)/
 const borrarBase = () => new Promise((ok) => { const r = indexedDB.deleteDatabase('/pglite/' + BASE.slice(6)); r.onsuccess = r.onerror = r.onblocked = () => ok(null) })
 
 async function abrir() {

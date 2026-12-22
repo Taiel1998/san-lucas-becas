@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
+import { leerMonto } from '../src/lib/formato'
 import { crearBase, type Base } from './base'
 
 let b: Base, beca: string
@@ -113,5 +114,39 @@ describe('Portada pública', () => {
     expect(r.carreras.some((c: any) => c.abierta)).toBe(true)
     expect(Object.keys(r.carreras[0]).sort()).toEqual(['abierta', 'career_name', 'id', 'university_id', 'university_name'])
     await expect(b.como(null, 'select * from settings')).rejects.toThrow(/permission denied/)
+  })
+})
+
+describe('Montos en pesos', () => {
+  it('el punto separa miles y la coma, centavos; en la app se lee igual', async () => {
+    const casos: [string, number | null][] = [['950.000', 950000], ['$ 1.650.000', 1650000], ['1 650 000', 1650000], ['950000', 950000], ['950.000,50', 950000.5], ['950000.5', 950000.5], ['0', 0],
+      ['95.00', 95], ['9.50.000', null], ['mil', null], ['-5', null], ['', null]]
+    for (const [t, v] of casos) {
+      expect((await uno('select monto($1)::float8 m', [t])).m, t).toBe(v)
+      expect(leerMonto(t), t).toBe(v)
+    }
+  })
+  it('la postulación y la visita guardan el número, no el texto', async () => {
+    const x = await uno(`select a.id, p.email, p.auth_user_id from applications a join users_profiles p on p.id = a.applicant_id where a.status = 'POSTULACION_EN_CURSO' limit 1`)
+    const hogar = { household_size: '4', income: '950.000', expenses: '$ 820.000', employment: 'INFORMAL', members: [] }
+    await b.como(x.email, `select guardar_postulacion('socioeconomico',$1)`, [JSON.stringify(hogar)])
+    expect((await uno('select initial_socio_json j from applications where id=$1', [x.id])).j).toMatchObject({ household_size: 4, income: 950000, expenses: 820000 })
+    await expect(b.como(x.email, `select guardar_postulacion('socioeconomico',$1)`, [JSON.stringify({ ...hogar, income: 'mucho' })])).rejects.toThrow(/escribí el monto en pesos/)
+    const [v] = (await b.como(CAMPO, 'select visitas_asignadas() r'))[0].r.filter((y: any) => !y.visited_at)
+    await b.como(CAMPO, 'select enviar_visita($1,$2)', [v.id, JSON.stringify({ housing: 'ALQUILADA', household_size: '3', income: '1.100.000', expenses: '900.000', recommendation: 'BECABLE', opinion: 'Familia comprometida con el estudio.' })])
+    expect((await uno('select field_visit_json j from socioeconomic_evaluations where application_id=$1', [v.id])).j).toMatchObject({ income: 1100000, expenses: 900000 })
+  })
+})
+
+describe('Recordatorio de documentación', () => {
+  it('avisa a quienes siguen en el proceso y dice antes a cuántos', async () => {
+    const n = (await b.como(ADMIN, 'select contar_documentacion_pendiente() n'))[0].n
+    expect(n).toBeGreaterThan(0)
+    const x = await uno(`select a.id, p.email from applications a join documents d on d.owner_id = a.id and d.status = 'PENDIENTE' join users_profiles p on p.id = a.applicant_id where a.status in ('PRE_APROBADO','CHARLA_RESERVADA') limit 1`)
+    await b.pg.exec(`set session_replication_role = replica; update applications set status = 'BAJA_INASISTENCIA' where id = '${x.id}'; set session_replication_role = origin`)
+    expect((await b.como(ADMIN, 'select recordar_documentos() n'))[0].n).toBe(n - 1)
+    expect(await b.como(x.email, `select 1 from notifications where title = 'Te falta documentación' and body like 'Tenés%para subir o corregir.'`)).toHaveLength(0)
+    await expect(b.como(BECADO, 'select contar_documentacion_pendiente()')).rejects.toThrow(/no tiene permiso/)
+    await expect(b.como(ADMIN, 'select * from con_documentacion_pendiente()')).rejects.toThrow(/permission denied/)
   })
 })

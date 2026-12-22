@@ -165,7 +165,7 @@ describe('De la charla al ingreso', () => {
     // cruce exprés antes de coordinar la visita
     const madre = (await dueño(`select demo.cuil('23999111') c`))[0].c
     await b.pg.query(`update applications set initial_socio_json = jsonb_set(initial_socio_json,'{members}',$2) where id=$1`, [id, JSON.stringify([{ relation: 'Madre', cuil: madre }])])
-    const nosis = (await uno(ADMIN, 'select cargar_nosis($1) r', [JSON.stringify([{ cuil, ingresos: '0' }, { cuil: madre, ingresos: '1.200.000'.replace(/\./g, '') }, { cuil: '20111111112', ingresos: '5' }])])).r
+    const nosis = (await uno(ADMIN, 'select cargar_nosis($1) r', [JSON.stringify([{ cuil, ingresos: '0' }, { cuil: madre, ingresos: '$ 1.200.000' }, { cuil: '20111111112', ingresos: '5' }])])).r
     expect(nosis.map((x: any) => x.ok)).toEqual([true, true, false])
     expect((await dueño('select nosis_summary_json->>\'income\' i, jsonb_array_length(discrepancies_json) d from socioeconomic_evaluations where application_id=$1', [id]))[0]).toEqual({ i: '1200000', d: 1 })
     const c = await dueño(`select id from users_profiles where role='VOLUNTARIO_CAMPO' order by email`)

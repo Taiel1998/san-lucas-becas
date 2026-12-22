@@ -2,7 +2,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
 
 /** Las migraciones que también corren en la demo local (las *_supabase.sql son solo para Supabase). */
-export const MIGRACIONES = ['0001_esquema.sql', '0002_identidad_y_becados.sql', '0003_aspirantes.sql', '0004_consultas.sql', '0005_seguridad.sql']
+export const MIGRACIONES = ['0001_esquema.sql', '0002_identidad_y_becados.sql', '0003_aspirantes.sql', '0004_consultas.sql', '0005_seguridad.sql', '0008_montos_en_pesos.sql', '0009_ajustes_de_la_base.sql', '0010_alertas_y_avisos_claros.sql']
 const sql = (f: string) => readFileSync(new URL(`../supabase/${f}`, import.meta.url), 'utf8')
 
 /** Base nueva con las mismas migraciones que van a Supabase. */
