@@ -113,6 +113,8 @@ function Becados({ d, recargar }: { d: any; recargar: () => void }) {
   const [f, setF] = useState({ regular: null as boolean | null, materias: '', promedio: '' })
   const abrir = (x: any) => { setS(x); setF({ regular: x.is_regular, materias: String(x.subjects_last_term ?? ''), promedio: x.gpa == null ? '' : String(x.gpa) }) }
   const sin = d.becados.filter((x: any) => !x.regular_confirmed_at).length
+  const [importe, setImporte] = useState<any[] | null>(null)
+  const importar = (archivo?: File) => archivo && hacer(async () => { setImporte(await db.rpc('importar_regularidad', { p_rows: await leerPlanilla(archivo) })); recargar() })
   return (
     <>
       <Encabezado titulo="Becados" bajada={sin > 0 ? `Regularidad: faltan ${sin} por confirmar.` : 'Regularidad: están todos confirmados.'}>
@@ -127,6 +129,12 @@ function Becados({ d, recargar }: { d: any; recargar: () => void }) {
           { t: 'Confirmado', v: (x: any) => x.regular_confirmed_at ? dia(x.regular_confirmed_at) : 'Pendiente' },
         ]} />
       </div>
+      <section className="panel pila" style={{ marginTop: 20, maxWidth: 720 }}>
+        <h2>Confirmar desde una planilla</h2>
+        <p className="chico tenue">Archivo CSV o Excel con las columnas <b>dni</b>, <b>regular</b> (sí o no), <b>materias</b> aprobadas en el cuatrimestre y <b>promedio</b>.</p>
+        <div><label className="boton borde">Elegir archivo<input type="file" className="sr" accept=".csv,.xlsx" disabled={ocupado} onChange={(ev) => { importar(ev.target.files?.[0]); ev.target.value = '' }} /></label></div>
+        {importe && <Resultado filas={importe} />}
+      </section>
       {s && (
         <Dialogo titulo={s.full_name} cerrar={() => setS(null)}>
           <form className="pila" onSubmit={(ev) => {

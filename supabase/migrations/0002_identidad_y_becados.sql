@@ -112,7 +112,7 @@ begin
     when old.status = any(activos) then new.status = any(activos) or new.status in ('EN_RENOVACION','EGRESADO','BAJA_ABANDONO')
     when old.status = 'EN_RENOVACION' then new.status in ('RENOVADA','RENOVADA_CONDICIONADA','NO_RENOVADA','EGRESADO','BAJA_ABANDONO')
     -- una beca renovada vuelve a estar activa cuando empieza el ciclo siguiente
-    when old.status in ('RENOVADA','RENOVADA_CONDICIONADA') then new.status = any(activos)
+    when old.status in ('RENOVADA','RENOVADA_CONDICIONADA') then new.status = any(activos) or new.status in ('EGRESADO','BAJA_ABANDONO')
     else false end) then
     raise exception 'Transición no permitida: % a %.', old.status, new.status;
   end if;
@@ -322,8 +322,8 @@ create function pedir_acompanamiento() returns void language plpgsql security de
 declare v uuid;
 begin
   perform exigir_rol('BECADO');
-  select id into v from scholarships where scholar_id = mi_id();
-  if v is null then raise exception 'No tenés una beca activa.'; end if;
+  select id into v from scholarships where scholar_id = mi_id() and status not in ('NO_RENOVADA','EGRESADO','BAJA_ABANDONO');
+  if v is null then raise exception 'Tu beca ya no está en seguimiento. Escribile a la Fundación.'; end if;
   perform regla_alerta(v, 'APOYO_PSICOSOCIAL', true, 'PSICOSOCIAL', 'ROJO',
     'Pidió acompañamiento psicosocial. Tratar en forma confidencial.', to_char(now(),'YYYY-MM-DD'), true);
   perform evaluar_riesgo(v);
@@ -371,6 +371,46 @@ begin
   perform evaluar_riesgo(v);
 end $$;
 
+-- Plan de intervención: qué se va a hacer, quién lo lleva y cuándo se revisa. La alerta sigue
+-- abierta hasta que se resuelve; el voluntario de la Pastoral asignado recibe el aviso.
+create function planificar_alerta(p_id uuid, p_plan text, p_owner text, p_review date) returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare a risk_alerts; b scholarships;
+begin
+  perform exigir_rol('ADMIN_FUNDACION');
+  if length(trim(coalesce(p_plan,''))) < 10 then raise exception 'Describí qué se va a hacer.'; end if;
+  if length(trim(coalesce(p_owner,''))) < 3 then raise exception 'Indicá quién lleva el plan.'; end if;
+  if p_review is null or p_review < current_date then raise exception 'La fecha de revisión tiene que ser de hoy en adelante.'; end if;
+  update risk_alerts set plan_text = trim(p_plan), plan_owner = trim(p_owner), plan_review_at = p_review, plan_at = now(), plan_by = mi_id()
+  where id = p_id and resolved_at is null returning * into a;
+  if a.id is null then raise exception 'La alerta ya estaba resuelta.'; end if;
+  select * into b from scholarships where id = a.entity_id;
+  if b.volunteer_id is not null then
+    perform notificar(b.volunteer_id, case a.severity when 'ROJO' then 'Plan de intervención abierto' else 'Seguimiento preventivo abierto' end,
+      format('%s: revisión el %s. Lo lleva %s.', (select full_name from users_profiles where id = b.scholar_id), to_char(p_review,'DD/MM'), trim(p_owner)));
+  end if;
+end $$;
+
+-- Cierre de una beca fuera de la renovación: la persona egresó o abandonó la carrera.
+create function cerrar_beca(p_scholarship uuid, p_status estado_beca, p_note text) returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare b scholarships;
+begin
+  perform exigir_rol('ADMIN_FUNDACION');
+  if p_status not in ('EGRESADO','BAJA_ABANDONO') then raise exception 'Desde acá solo se registra un egreso o una baja por abandono.'; end if;
+  if length(trim(coalesce(p_note,''))) < 5 then raise exception 'Dejá una nota con el motivo o la fecha.'; end if;
+  select * into b from scholarships where id = p_scholarship for update;
+  if b.id is null then raise exception 'No existe esa beca.'; end if;
+  if b.status in ('NO_RENOVADA','EGRESADO','BAJA_ABANDONO') then raise exception 'Esa beca ya está cerrada.'; end if;
+  update scholarships set status = p_status,
+    history_notes = concat_ws(' ', nullif(history_notes,''), format('%s el %s: %s', case p_status when 'EGRESADO' then 'Egresó' else 'Baja por abandono' end, to_char(current_date,'DD/MM/YYYY'), trim(p_note)))
+  where id = b.id;
+  update risk_alerts set resolved_at = now(), resolved_by = mi_id(),
+    resolution_note = case p_status when 'EGRESADO' then 'Se cerró al registrar el egreso.' else 'Se cerró al registrar la baja por abandono.' end
+  where entity_id = b.id and resolved_at is null;
+  perform notificar(b.scholar_id, case p_status when 'EGRESADO' then '¡Felicitaciones por tu egreso!' else 'Tu beca se dio de baja' end,
+    case p_status when 'EGRESADO' then 'La Fundación registró que terminaste tu carrera. Gracias por el camino recorrido.'
+      else 'La Fundación registró la baja de tu beca. Si creés que es un error, escribinos.' end);
+end $$;
+
 create function confirmar_regularidad(p_scholarship uuid, p_regular boolean, p_subjects int, p_gpa numeric) returns void language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   perform exigir_rol('REFERENTE_UNIVERSITARIO');
@@ -380,6 +420,28 @@ begin
   where id = p_scholarship and university_id = mi_universidad();
   if not found then raise exception 'Ese becado no pertenece a tu universidad.' using errcode = '42501'; end if;
   perform evaluar_riesgo(p_scholarship);
+end $$;
+
+-- Carga masiva de la universidad: una fila por becado (dni, regular, materias, promedio).
+create function importar_regularidad(p_rows jsonb) returns jsonb language plpgsql security definer set search_path = public, pg_temp as $$
+declare r jsonb; i int := 0; res jsonb := '[]'; v uuid;
+begin
+  perform exigir_rol('REFERENTE_UNIVERSITARIO');
+  if jsonb_typeof(p_rows) <> 'array' or jsonb_array_length(p_rows) = 0 then raise exception 'La planilla no tiene filas.'; end if;
+  for r in select * from jsonb_array_elements(p_rows) loop
+    i := i + 1; v := null;
+    begin
+      select s.id into v from scholarships s join users_profiles p on p.id = s.scholar_id
+      where p.dni = solo_digitos(r->>'dni') and s.university_id = mi_universidad() and s.status not in ('NO_RENOVADA','EGRESADO','BAJA_ABANDONO');
+      if v is null then raise exception 'No hay un becado activo con el DNI %', r->>'dni'; end if;
+      if coalesce(trim(r->>'regular'),'') = '' then raise exception 'Falta la columna regular (sí o no)'; end if;
+      if coalesce(r->>'materias','') !~ '^\s*\d+\s*$' then raise exception 'Las materias tienen que ser un número'; end if;
+      if replace(coalesce(r->>'promedio',''),',','.') !~ '^\s*\d+(\.\d+)?\s*$' then raise exception 'El promedio tiene que ser un número'; end if;
+      perform confirmar_regularidad(v, es_si(r->>'regular'), trim(r->>'materias')::int, replace(trim(r->>'promedio'),',','.')::numeric);
+      res := res || jsonb_build_object('fila', i, 'ok', true, 'mensaje', 'Confirmada');
+    exception when others then res := res || jsonb_build_object('fila', i, 'ok', false, 'mensaje', sqlerrm); end;
+  end loop;
+  return res;
 end $$;
 
 create function asignar_acompanantes(p_scholarship uuid, p_tutor uuid, p_volunteer uuid) returns void language plpgsql security definer set search_path = public, pg_temp as $$

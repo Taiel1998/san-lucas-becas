@@ -9,7 +9,7 @@ const sql = (f: string) => readFileSync(new URL(`../supabase/${f}`, import.meta.
 export async function crearBase(conSeed = true) {
   const pg = new PGlite()
   for (const f of ['local/shim.sql', ...MIGRACIONES.map((m) => 'migrations/' + m)]) await pg.exec(sql(f))
-  if (conSeed) await pg.exec(sql('local/seed_demo.sql'))
+  if (conSeed) { await pg.exec(sql('datos_iniciales.sql')); await pg.exec(sql('local/seed_demo.sql')) }
   return {
     pg,
     /** Ejecuta como el usuario indicado, con el rol authenticated: RLS aplica de verdad. */

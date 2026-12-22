@@ -74,7 +74,7 @@ do $$ declare f record; begin
     'iniciar_postulacion','guardar_postulacion','iniciar_test','enviar_test','enviar_postulacion','marcar_recontacto','registrar_documento','revisar_documento',
     'recordar_documentos','preguntas_simulacro','enviar_simulacro','guardar_vocacional','registrar_taller','reservar_charla','acreditar','cerrar_charla',
     'asignar_dupla','cargar_nosis','visitas_asignadas','enviar_visita','dictaminar','derivar_a_universidad','marcar_checklist_universidad','cargar_resultado',
-    'resolver_sin_cupo','importar_notas',
+    'resolver_sin_cupo','importar_notas','planificar_alerta','cerrar_beca','importar_regularidad','recordar_charlas','recordar_aliados','adjuntar_nosis',
     'convocatorias_publicas','aliados_publicos','charlas_disponibles','mi_tablero','mi_beca','cartera_tutor','cartera_pastoral','nomina_universidad',
     'seguimiento_aliado','tablero_retencion','lista_becados','bandeja_alertas','lista_renovaciones','lista_aspirantes','cola_socioambiental','charlas_admin',
     'rendimiento_aliados','indicadores_origen','buscar_personas','legajo','auditoria') loop
@@ -83,3 +83,4 @@ do $$ declare f record; begin
 end $$;
 grant execute on function convocatorias_publicas() to anon;
 grant execute on function aliados_publicos() to anon;
+grant execute on function portada_publica() to anon, authenticated;

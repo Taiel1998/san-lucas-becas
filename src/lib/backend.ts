@@ -19,6 +19,10 @@ export interface Backend {
   /** Vuelve a enviar el código de verificación. */
   reenviar(email: string): Promise<{ codigoDemo?: string }>
   ingresar(email: string, clave: string): Promise<void>
+  /** Clave olvidada: envía un código al correo, si hay una cuenta confirmada con esa dirección. */
+  recuperar(email: string): Promise<{ codigoDemo?: string }>
+  /** Cambia la clave con el código recibido. */
+  restablecer(email: string, codigo: string, clave: string): Promise<void>
   salir(): Promise<void>
   rpc<T = any>(fn: string, args?: Record<string, unknown>): Promise<T>
   listar<T = any>(tabla: string, q?: Consulta): Promise<T[]>

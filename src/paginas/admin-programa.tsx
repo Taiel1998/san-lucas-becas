@@ -9,11 +9,15 @@ const num = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.'))
 export function Cronograma() {
   const { db } = usarSesion()
   const { hacer, ocupado } = usarAccion()
-  const r = usarDatos(async () => ({ fases: await db.listar<any>('program_phases', { orden: 'starts_at' }), tareas: await db.listar<any>('tasks', { orden: 'due_at' }) }))
+  const r = usarDatos(async () => {
+    const [fases, tareas, conv, unis] = await Promise.all([db.listar<any>('program_phases', { orden: 'starts_at' }), db.listar<any>('tasks', { orden: 'due_at' }), db.listar<any>('convocations'), db.listar<any>('universities')])
+    return { fases, tareas, conv: conv.map((c) => ({ id: c.id, nombre: `${unis.find((u) => u.id === c.university_id)?.name ?? c.university_id} ${c.year}` })).sort((a, b) => a.nombre.localeCompare(b.nombre)) }
+  })
   const [fase, setFase] = useState<any>(null)
-  const [t, setT] = useState({ title: '', assignee: '', due_at: '', priority: 'MEDIA' })
+  const VACIA = { title: '', assignee: '', due_at: '', priority: 'MEDIA', convocation_id: '' }
+  const [t, setT] = useState(VACIA)
   return (
-    <Carga r={r}>{({ fases, tareas }) => {
+    <Carga r={r}>{({ fases, tareas, conv }) => {
       const ini = Math.min(...fases.map((f: any) => +new Date(f.starts_at)), Date.now()), fin = Math.max(...fases.map((f: any) => +new Date(f.ends_at)), Date.now())
       const pos = (v: string | number) => ((+new Date(v) - ini) / (fin - ini || 1)) * 100
       const hoy = pos(hoyISO())
@@ -44,14 +48,16 @@ export function Cronograma() {
               { t: 'Tarea', v: (x: any) => <label className="fila" style={{ '--g': '10px', flexWrap: 'nowrap', cursor: 'pointer' } as any}><input type="checkbox" checked={x.done} disabled={ocupado} style={{ width: 20, height: 20, flex: 'none', accentColor: 'var(--agua)' }}
                 onChange={(ev) => hacer(async () => { await db.actualizar('tasks', x.id, { done: ev.target.checked }); r.recargar() })} /><span style={x.done ? { textDecoration: 'line-through', color: 'var(--texto-3)' } : { fontWeight: 600, color: 'var(--tinta)' }}>{x.title}</span></label> },
               { t: 'Responsable', v: (x: any) => x.assignee },
+              { t: 'Convocatoria', v: (x: any) => conv.find((c) => c.id === x.convocation_id)?.nombre ?? <span className="tenue">General</span> },
               { t: 'Vence', v: (x: any) => x.done ? dia(x.due_at) : diasHasta(x.due_at) < 0 ? <Sello k="ROJO">Venció el {diaCorto(x.due_at)}</Sello> : dia(x.due_at) },
               { t: 'Prioridad', v: (x: any) => <Sello k={x.priority === 'ALTA' ? 'AMARILLO' : undefined}>{x.priority === 'ALTA' ? 'Alta' : x.priority === 'MEDIA' ? 'Media' : 'Baja'}</Sello> },
             ]} />
-            <form className="filtros" style={{ padding: 18, margin: 0, borderTop: '1px solid var(--linea)' }} onSubmit={(ev) => { ev.preventDefault(); hacer(async () => { await db.insertar('tasks', t); setT({ title: '', assignee: '', due_at: '', priority: 'MEDIA' }); r.recargar() }, 'Tarea agregada.') }}>
+            <form className="filtros" style={{ padding: 18, margin: 0, borderTop: '1px solid var(--linea)' }} onSubmit={(ev) => { ev.preventDefault(); hacer(async () => { await db.insertar('tasks', { ...t, convocation_id: t.convocation_id || null }); setT(VACIA); r.recargar() }, 'Tarea agregada.') }}>
               <Campo etiqueta="Nueva tarea">{(p) => <input {...p} required minLength={3} value={t.title} onChange={(ev) => setT({ ...t, title: ev.target.value })} />}</Campo>
               <Campo etiqueta="Responsable">{(p) => <input {...p} required value={t.assignee} onChange={(ev) => setT({ ...t, assignee: ev.target.value })} />}</Campo>
               <Campo etiqueta="Vence">{(p) => <input {...p} type="date" required value={t.due_at} onChange={(ev) => setT({ ...t, due_at: ev.target.value })} />}</Campo>
               <Campo etiqueta="Prioridad">{(p) => <select {...p} value={t.priority} onChange={(ev) => setT({ ...t, priority: ev.target.value })}><option value="ALTA">Alta</option><option value="MEDIA">Media</option><option value="BAJA">Baja</option></select>}</Campo>
+              <Campo etiqueta="Convocatoria">{(p) => <select {...p} value={t.convocation_id} onChange={(ev) => setT({ ...t, convocation_id: ev.target.value })}><option value="">General</option>{conv.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>}</Campo>
               <button className="boton" disabled={ocupado}>Agregar</button>
             </form>
           </section>
@@ -204,6 +210,7 @@ export function Configuracion() {
   const r = usarDatos(async () => ({ cfg: await db.listar<any>('settings'), periodos: await db.listar<any>('followup_periods', { orden: 'due_at', desc: true }) }))
   const [edit, setEdit] = useState<Record<string, Record<string, string>>>({})
   const [p, setP] = useState({ name: '', kind: 'BIMESTRAL', applies_to: 'TODAS', opens_at: hoyISO(), due_at: '', cycle_progress_pct: '50' })
+  const [video, setVideo] = useState<string | null>(null)
   return (
     <Carga r={r}>{({ cfg, periodos }) => {
       const bloque = (id: string, titulo: string, bajada: string, campos: [string, string, string][], despues?: () => Promise<unknown>) => {
@@ -232,6 +239,18 @@ export function Configuracion() {
           <div className="pila" style={{ maxWidth: 900 }}>
             {bloque('umbrales_renovacion', 'Semáforo y renovación', 'Se toma el estándar de UADE para todas las universidades. Al guardar se recalculan los semáforos de todos los becados.', UMBRALES, () => db.rpc('verificar_atrasos'))}
             {bloque('matriz_socioambiental', 'Matriz socioambiental', 'Cómo se pondera cada aspecto del relevamiento para sugerir un dictamen. El dictamen final siempre lo decide una persona.', MATRIZ)}
+            <form className="panel pila" onSubmit={(ev) => {
+              ev.preventDefault()
+              hacer(async () => {
+                const value = { video_url: (video ?? '').trim() }
+                await (cfg.some((c: any) => c.id === 'portada') ? db.actualizar('settings', 'portada', { value }) : db.insertar('settings', { id: 'portada', value, description: 'Video explicativo de la página de inicio' }))
+                setVideo(null); r.recargar()
+              }, 'Video de la página de inicio guardado.')
+            }}>
+              <div><h2>Página de inicio</h2><p className="chico tenue" style={{ marginTop: 4 }}>Video explicativo que ven quienes todavía no se registraron.</p></div>
+              <Campo etiqueta="Enlace del video" ayuda="De YouTube o Vimeo, o la dirección de un archivo MP4. Vacío, la sección no se muestra.">{(q) => <input {...q} type="text" inputMode="url" placeholder="https://www.youtube.com/watch?v=…" value={video ?? cfg.find((c: any) => c.id === 'portada')?.value?.video_url ?? ''} onChange={(ev) => setVideo(ev.target.value)} />}</Campo>
+              <div><button className="boton" disabled={ocupado || video === null}>Guardar</button></div>
+            </form>
             <section className="panel liso">
               <div style={{ padding: 18 }}><h2>Períodos de seguimiento</h2><p className="chico tenue" style={{ marginTop: 4 }}>Cada período abre un reporte para los becados y una ficha para los tutores. El avance del ciclo indica qué parte de la meta anual de materias debería estar cumplida.</p></div>
               <Tabla filas={periodos} clave={(x: any) => x.id} vacio={<Vacio titulo="Todavía no hay períodos" />} cols={[

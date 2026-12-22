@@ -190,6 +190,44 @@ begin
   return n;
 end $$;
 
+-- Recordatorio previo a la charla: una sola vez por reserva, cuando faltan dos días o menos.
+create function recordar_charlas() returns int language plpgsql security definer set search_path = public, pg_temp as $$
+declare n int;
+begin
+  if auth.uid() is not null then perform exigir_rol('ADMIN_FUNDACION'); end if;
+  with r as (
+    update info_sessions_attendance i set reminded_at = now() from info_sessions s
+    where s.id = i.session_id and not s.closed and not i.attended and i.reminded_at is null
+      and s.starts_at > now() and s.starts_at <= now() + interval '2 days'
+    returning i.application_id, s.starts_at, s.place),
+  x as (insert into notifications (user_id, title, body)
+        select a.applicant_id, 'Tu charla informativa es pronto',
+          format('Te esperamos el %s en %s. Es obligatoria: llevá tu DNI y el código QR de la sección Charla. Si no podés ir, cambiá de turno antes.',
+            to_char(r.starts_at at time zone 'America/Argentina/Buenos_Aires','DD/MM "a las" HH24:MI'), r.place)
+        from r join applications a on a.id = r.application_id returning 1)
+  select count(*) into n from x;
+  return n;
+end $$;
+
+-- Recordatorio anual a los aliados (escuelas, vicarías): una vez por año, con las fechas de la
+-- convocatoria. Avisa dentro de la plataforma a las cuentas de cada aliado y deja registrada la fecha.
+create function recordar_aliados() returns int language plpgsql security definer set search_path = public, pg_temp as $$
+declare n int; v_cierre date; v_texto text;
+begin
+  if auth.uid() is not null then perform exigir_rol('ADMIN_FUNDACION'); end if;
+  select min(close_at) into v_cierre from convocations where active and close_at >= current_date;
+  if v_cierre is null then raise exception 'No hay ninguna convocatoria vigente o próxima para anunciar.'; end if;
+  v_texto := format('La convocatoria de este año recibe postulaciones hasta el %s. Requisitos: menos de 21 años, secundario sin materias pendientes y sin sanciones. Invitá a tus alumnos a postularse desde la página de inicio.', to_char(v_cierre,'DD/MM/YYYY'));
+  with r as (
+    update partner_schools set reminder_sent_at = now()
+    where active and (reminder_sent_at is null or extract(year from reminder_sent_at) < extract(year from current_date)) returning id),
+  x as (insert into notifications (user_id, title, body)
+        select p.id, 'Se acerca la convocatoria de becas', v_texto from users_profiles p join r on r.id = p.partner_id
+        where p.role = 'ALIADO_ESTRATEGICO' and p.active returning 1)
+  select (select count(*) from r) into n from (select count(*) from x) y;
+  return n;
+end $$;
+
 create function preguntas_simulacro(p_material text) returns jsonb language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare a applications := mi_postulacion_en_curso();
 begin
@@ -361,6 +399,20 @@ begin
     exception when others then res := res || jsonb_build_object('fila', i, 'ok', false, 'mensaje', sqlerrm); end;
   end loop;
   return res;
+end $$;
+
+-- Informe Nosis en PDF: lo adjunta la Fundación al legajo de la evaluación. El postulante no lo ve.
+create function adjuntar_nosis(p_app uuid, p_path text, p_name text) returns void language plpgsql security definer set search_path = public, pg_temp as $$
+declare e socioeconomic_evaluations; v_applicant uuid;
+begin
+  perform exigir_rol('ADMIN_FUNDACION');
+  select * into e from socioeconomic_evaluations where application_id = p_app;
+  if e.id is null then raise exception 'Esa postulación todavía no tiene evaluación socioambiental.'; end if;
+  if coalesce(trim(p_path),'') = '' then raise exception 'Falta el archivo.'; end if;
+  select applicant_id into v_applicant from applications where id = p_app;
+  insert into documents (owner_type, owner_id, profile_id, doc_type, storage_path, file_name, status, reviewed_by)
+  values ('NOSIS', e.id, v_applicant, 'INFORME_NOSIS', p_path, p_name, 'APROBADO', mi_id())
+  on conflict (owner_id, doc_type) do update set storage_path = excluded.storage_path, file_name = excluded.file_name, reviewed_by = excluded.reviewed_by, updated_at = now();
 end $$;
 
 -- El voluntario recibe solo lo necesario para la entrevista: sin DNI, CUIL, Nosis ni montos declarados.

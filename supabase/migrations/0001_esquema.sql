@@ -200,7 +200,8 @@ create table info_sessions_attendance (
   application_id uuid not null unique references applications on delete cascade,
   qr_token text not null unique default replace(gen_random_uuid()::text,'-',''),
   checked_in_at timestamptz,
-  attended boolean not null default false
+  attended boolean not null default false,
+  reminded_at timestamptz            -- recordatorio automático previo a la charla
 );
 
 create table socioeconomic_evaluations (
@@ -303,7 +304,10 @@ create table risk_alerts (
   created_at timestamptz not null default now(),
   resolved_at timestamptz,
   resolved_by uuid references users_profiles,
-  resolution_note text
+  resolution_note text,
+  -- plan de intervención (alerta crítica) o seguimiento preventivo (alerta amarilla)
+  plan_text text, plan_owner text, plan_review_at date,
+  plan_at timestamptz, plan_by uuid references users_profiles
 );
 create unique index una_alerta_abierta_por_regla on risk_alerts (entity_id, rule) where resolved_at is null;
 

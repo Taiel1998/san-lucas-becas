@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ALERTAS, CAMBIOS, CANALES, dia, diaHora, e, fechaHora, EMPLEOS, INTERVENCIONES, MOTIVOS, NACIONALIDADES, nota, pesos, REGLAS, ROLES, SECUNDARIO, VIVIENDAS } from '../lib/formato'
+import { ALERTAS, CAMBIOS, CANALES, dia, diaHora, e, enDias, fechaHora, hoyISO, EMPLEOS, INTERVENCIONES, MOTIVOS, NACIONALIDADES, nota, pesos, REGLAS, ROLES, SECUNDARIO, VIVIENDAS } from '../lib/formato'
 import { usarSesion } from '../sesion'
 import { Campo, Carga, Datos, Dialogo, Documentos, Encabezado, Medidor, Pestanas, Riesgo, Sello, Tabla, usarAccion, usarDatos, Vacio } from '../ui'
+import { FORMATOS, TAMANO_MAX } from '../lib/backend'
 import { cartaExcepcion } from '../lib/carta'
 
 const CHECK: [string, string][] = [['inscripcion', 'Inscripción'], ['documentacion', 'Documentación personal'], ['titulo', 'Título o constancia del secundario'], ['carta', 'Carta de recomendación']]
@@ -52,6 +53,9 @@ function Resumen({ d, recargar, irA }: { d: any; recargar: () => void; irA: (t: 
   const [res, setRes] = useState<any>(null)
   const [notaRes, setNotaRes] = useState('')
   const [asigna, setAsigna] = useState(false)
+  const [plan, setPlan] = useState<any>(null)
+  const [cierre, setCierre] = useState<null | { status: string; nota: string }>(null)
+  const cerrada = b && ['NO_RENOVADA', 'EGRESADO', 'BAJA_ABANDONO'].includes(b.status)
   const abiertas = b?.alerts.filter((x: any) => !x.resolved_at) ?? []
   const ult = b?.followups[0]
   const cursadas = ult ? ult.subjects_passed + ult.subjects_in_progress : null
@@ -65,7 +69,9 @@ function Resumen({ d, recargar, irA }: { d: any; recargar: () => void; irA: (t: 
             {abiertas.length ? (
               <ul className="lista-alertas">{abiertas.map((x: any) => (
                 <li key={x.id} data-s={x.severity}><b>{REGLAS[x.rule] ?? x.rule} <span className="tenue" style={{ fontWeight: 400 }}>({ALERTAS[x.alert_type].toLowerCase()}, desde el {dia(x.created_at)})</span></b><span>{x.detail}</span>
-                  <span><button className="enlace chico" onClick={() => { setRes(x); setNotaRes('') }}>Resolver</button></span></li>))}</ul>
+                  {x.plan_text && <span className="plan"><b>{x.severity === 'ROJO' ? 'Plan de intervención' : 'Seguimiento preventivo'}:</b> {x.plan_text} Lo lleva {x.plan_owner}. Revisión el {dia(x.plan_review_at)}.</span>}
+                  <span className="fila" style={{ '--g': '14px' } as any}><button className="enlace chico" onClick={() => setPlan(x)}>{x.plan_text ? 'Editar el plan' : x.severity === 'ROJO' ? 'Abrir plan de intervención' : 'Abrir seguimiento preventivo'}</button>
+                    <button className="enlace chico" onClick={() => { setRes(x); setNotaRes('') }}>Resolver</button></span></li>))}</ul>
             ) : <p className="tenue chico">Sin alertas abiertas.</p>}
           </section>
         )}
@@ -114,7 +120,8 @@ function Resumen({ d, recargar, irA }: { d: any; recargar: () => void; irA: (t: 
               ['Materias aprobadas en la carrera', b.subjects_total], ['Tutor UADE', b.university_id === 'UADE' ? b.tutor_name ?? 'Sin asignar' : undefined], ['Voluntario de la Pastoral', b.volunteer_name ?? 'Sin asignar']]} />
             {b.history_notes && <p className="nota"><b>Antecedentes:</b> {b.history_notes}</p>}
             {(b.history_flags?.psicosocial || b.history_flags?.socioeconomica) && <p className="nota ambar">La planilla histórica registra {[b.history_flags.psicosocial && 'apoyo psicosocial', b.history_flags.socioeconomica && 'una alerta socioeconómica'].filter(Boolean).join(' y ')}.</p>}
-            <div><button className="boton borde chico" onClick={() => setAsigna(true)}>Cambiar acompañantes</button></div>
+            {!cerrada && <div className="fila"><button className="boton borde chico" onClick={() => setAsigna(true)}>Cambiar acompañantes</button>
+              <button className="boton borde chico" onClick={() => setCierre({ status: 'EGRESADO', nota: '' })}>Registrar egreso o baja</button></div>}
           </section>
         )}
       </div>
@@ -129,7 +136,41 @@ function Resumen({ d, recargar, irA }: { d: any; recargar: () => void; irA: (t: 
         </Dialogo>
       )}
       {asigna && <Acompanantes b={b} cerrar={() => setAsigna(false)} listo={() => { setAsigna(false); recargar() }} />}
+      {plan && <PlanAlerta alerta={plan} nombre={p.full_name} cerrar={() => setPlan(null)} listo={() => { setPlan(null); recargar() }} />}
+      {cierre && (
+        <Dialogo titulo="Registrar egreso o baja" cerrar={() => setCierre(null)}>
+          <form className="pila" onSubmit={(ev) => { ev.preventDefault(); hacer(async () => { await db.rpc('cerrar_beca', { p_scholarship: b.id, p_status: cierre.status, p_note: cierre.nota }); setCierre(null); recargar() }, cierre.status === 'EGRESADO' ? 'Egreso registrado.' : 'Baja registrada.') }}>
+            <fieldset className="campo"><legend className="titulo">¿Qué pasó?</legend>
+              <div className="pila" style={{ '--g': '8px' } as any}>{([['EGRESADO', 'Egresó: terminó la carrera'], ['BAJA_ABANDONO', 'Abandonó la carrera o dejó la beca']] as const).map(([k, t]) => (
+                <label key={k} className="opcion"><input type="radio" name="cierre" checked={cierre.status === k} onChange={() => setCierre({ ...cierre, status: k })} />{t}</label>))}</div></fieldset>
+            <Campo etiqueta="Nota" ayuda="Fecha y motivo. Queda en el legajo. La beca sale del seguimiento y sus alertas se cierran.">{(q) => <textarea {...q} required minLength={5} value={cierre.nota} onChange={(ev) => setCierre({ ...cierre, nota: ev.target.value })} />}</Campo>
+            <p className="nota ambar">No se puede deshacer desde la aplicación.</p>
+            <button className={'boton' + (cierre.status === 'BAJA_ABANDONO' ? ' peligro' : '')} disabled={ocupado}>{cierre.status === 'EGRESADO' ? 'Registrar egreso' : 'Registrar baja'}</button>
+          </form>
+        </Dialogo>
+      )}
     </div>
+  )
+}
+
+/** Plan de intervención (alerta crítica) o seguimiento preventivo (alerta amarilla): qué se hace, quién y cuándo se revisa. */
+export function PlanAlerta({ alerta, nombre, cerrar, listo }: { alerta: any; nombre: string; cerrar: () => void; listo: () => void }) {
+  const { db, perfil } = usarSesion()
+  const { hacer, ocupado } = usarAccion()
+  const [f, setF] = useState({ plan: alerta.plan_text ?? '', quien: alerta.plan_owner ?? perfil!.full_name, revisar: alerta.plan_review_at ?? enDias(14) })
+  const critica = alerta.severity === 'ROJO'
+  return (
+    <Dialogo titulo={critica ? 'Plan de intervención' : 'Seguimiento preventivo'} cerrar={cerrar}>
+      <form className="pila" onSubmit={(ev) => { ev.preventDefault(); hacer(async () => { await db.rpc('planificar_alerta', { p_id: alerta.id, p_plan: f.plan, p_owner: f.quien, p_review: f.revisar }); listo() }, 'Plan guardado. El voluntario de la Pastoral recibió el aviso.') }}>
+        <p><b>{nombre}.</b> {REGLAS[alerta.rule] ?? alerta.rule}: {alerta.detail}</p>
+        <Campo etiqueta="¿Qué se va a hacer?">{(q) => <textarea {...q} required minLength={10} value={f.plan} onChange={(ev) => setF({ ...f, plan: ev.target.value })} />}</Campo>
+        <div className="grilla" style={{ '--min': '170px', '--g': '10px' } as any}>
+          <Campo etiqueta="Responsable">{(q) => <input {...q} required minLength={3} value={f.quien} onChange={(ev) => setF({ ...f, quien: ev.target.value })} />}</Campo>
+          <Campo etiqueta="Fecha de revisión">{(q) => <input {...q} type="date" required min={hoyISO()} value={f.revisar} onChange={(ev) => setF({ ...f, revisar: ev.target.value })} />}</Campo>
+        </div>
+        <button className="boton" disabled={ocupado}>Guardar plan</button>
+      </form>
+    </Dialogo>
   )
 }
 
@@ -260,6 +301,16 @@ export function EvaluacionSocio({ a, recargar }: { a: any; recargar: () => void 
         <p className="mini tenue">Se marcan las diferencias mayores a la tolerancia configurada. Con ingresos inconsistentes el sistema nunca sugiere «becable» en forma directa.</p>
         {nos?.members?.length > 0 && <p className="chico"><b>Nosis, por CUIL:</b> {nos.members.map((m: any) => `${m.cuil}: ${pesos(m.income)}${m.credit_status ? ', situación ' + m.credit_status : ''}${m.assets ? ', ' + m.assets.toLowerCase() : ''}`).join('. ')}.</p>}
         {!nos && <p className="nota ambar">Todavía no se cargó el informe Nosis de este hogar.</p>}
+        <div className="fila" style={{ '--g': '8px' } as any}>
+          {s.nosis_doc && <button className="boton borde chico" disabled={ocupado} onClick={() => hacer(async () => { window.open(await db.enlace(s.nosis_doc.storage_path), '_blank', 'noopener') })}>Ver informe Nosis (PDF)</button>}
+          <label className="boton borde chico">{s.nosis_doc ? 'Reemplazar el PDF' : 'Adjuntar informe Nosis (PDF)'}
+            <input type="file" className="sr" accept="application/pdf,image/jpeg,image/png" disabled={ocupado} onChange={(ev) => { const a2 = ev.target.files?.[0]; ev.target.value = ''; if (a2) hacer(async () => {
+              if (!FORMATOS.includes(a2.type)) throw new Error('El archivo tiene que ser PDF, JPG o PNG.')
+              if (a2.size > TAMANO_MAX) throw new Error('El archivo pesa más de 5 MB.')
+              await db.rpc('adjuntar_nosis', { p_app: a.id, p_path: await db.subir(a2, s.id), p_name: a2.name }); recargar()
+            }, 'Informe adjuntado. Solo lo ve la Fundación.') }} /></label>
+          {s.nosis_doc && <span className="mini tenue">{s.nosis_doc.file_name}</span>}
+        </div>
         {vis ? (
           <div className="pila" style={{ '--g': '8px' } as any}>
             <h3>Relevamiento en el hogar</h3>

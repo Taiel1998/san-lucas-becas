@@ -14,6 +14,8 @@ export const fechaHora = (v?: string | null) => { const d = aFecha(v); return d 
 export const pesos = (n: unknown) => n == null || n === '' || isNaN(Number(n)) ? 'Sin dato' : new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(Number(n))
 export const nota = (n: unknown) => n == null ? 'Sin dato' : Number(n).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })
 export const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+/** Fecha ISO local dentro de n días. */
+export const enDias = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 export const diasHasta = (v: string) => Math.round((+aFecha(v)! - +aFecha(hoyISO())!) / 864e5)
 
 export const ROLES: Record<string, string> = {

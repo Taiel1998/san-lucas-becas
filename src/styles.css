@@ -362,3 +362,15 @@ video.camara { width: 100%; border-radius: 10px; background: #000; aspect-ratio:
 .llamado .crece { flex: 1 1 220px; }
 @media (max-width: 560px) { .etapas { padding-inline: 2px; } .etapas li { font-size: 0.6875rem; font-stretch: 84%; } .etapas li b { overflow-wrap: normal; } .anillo svg, .anillo .centro { width: 88px; height: 88px; } .anillo .centro b { font-size: 1.25rem; } }
 .requisitos li { border-radius: 28px; }
+
+/* portada: buscador de carreras y video */
+.carreras { display: grid; gap: 12px; max-width: 760px; }
+.carreras .filtros { margin: 0; } .carreras .filtros .campo { max-width: none; }
+.carreras ul { display: grid; gap: 8px; }
+.carreras li { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--radio); padding: 10px 14px; }
+.carreras li > span:nth-child(2) { display: grid; flex: 1 1 200px; min-width: 0; } .carreras li b { color: var(--tinta); font-weight: 650; }
+.carreras li .ficha-i { width: 34px; height: 34px; }
+.video { max-width: 760px; aspect-ratio: 16 / 9; border-radius: var(--radio); overflow: hidden; background: var(--tinta); box-shadow: var(--sombra); }
+.video iframe, .video video { width: 100%; height: 100%; border: 0; display: block; object-fit: cover; }
+.lista-alertas .plan { background: var(--azul-suave); border-radius: var(--radio-s); padding: 8px 12px; margin: 4px 0; color: var(--texto); }
+.chip .quitar { border: 0; background: none; cursor: pointer; font-size: 1.1rem; line-height: 1; padding: 0 0 0 4px; color: var(--texto-2); } .chip .quitar:hover { color: var(--rojo); }

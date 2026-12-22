@@ -6,7 +6,7 @@ import { ALERTAS, dia, diasHasta, e, nota, REGLAS } from '../lib/formato'
 import { usarSesion } from '../sesion'
 import { Campo, Carga, Dialogo, Documentos, Encabezado, Exportar, Kpi, Medidor, Persona, Pestanas, Resultado, Riesgo, Sello, Tabla, usarAccion, usarDatos, Vacio } from '../ui'
 import { Aliados, Aspirantes, Charlas, Indicadores, Socioambiental } from './admin-aspirantes'
-import { Legajo } from './admin-legajo'
+import { Legajo, PlanAlerta } from './admin-legajo'
 import { Auditoria, Configuracion, Convocatorias, Cronograma, Usuarios } from './admin-programa'
 
 export default function Admin() {
@@ -171,16 +171,17 @@ function Alertas() {
   const [tipo, setTipo] = useState('')
   const [res, setRes] = useState<any>(null)
   const [notaRes, setNotaRes] = useState('')
+  const [plan, setPlan] = useState<any>(null)
   return (
     <Carga r={r}>{(lista) => {
-      const filas = lista.filter((a) => !tipo || a.alert_type === tipo || a.severity === tipo)
+      const filas = lista.filter((a) => !tipo || a.alert_type === tipo || a.severity === tipo || (tipo === 'SIN_PLAN' && a.severity === 'ROJO' && !a.plan_text))
       return (
         <>
           <Encabezado titulo="Alertas tempranas" bajada={`${lista.length} abiertas, las críticas primero`}>
             <button className="boton borde" disabled={ocupado} onClick={() => hacer(async () => { await db.rpc('verificar_atrasos'); r.recargar() }, 'Semáforos recalculados.')}>Buscar reportes vencidos</button>
           </Encabezado>
           <div className="filtros"><Campo etiqueta="Mostrar">{(p) => (
-            <select {...p} value={tipo} onChange={(ev) => setTipo(ev.target.value)}><option value="">Todas</option><option value="ROJO">Solo críticas</option><option value="AMARILLO">Solo preventivas</option>
+            <select {...p} value={tipo} onChange={(ev) => setTipo(ev.target.value)}><option value="">Todas</option><option value="ROJO">Solo críticas</option><option value="AMARILLO">Solo preventivas</option><option value="SIN_PLAN">Críticas sin plan</option>
               {Object.entries(ALERTAS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>)}</Campo></div>
           <div className="panel liso">
             <Tabla filas={filas} clave={(a) => a.id} vacio={<Vacio titulo="No hay alertas abiertas">Cuando un becado quede por debajo de un umbral, aparece acá.</Vacio>} cols={[
@@ -188,6 +189,9 @@ function Alertas() {
               { t: 'Nivel', v: (a) => <Riesgo n={a.severity} /> },
               { t: 'Motivo', v: (a) => <><b>{REGLAS[a.rule] ?? a.rule}</b><br /><span className="chico" style={{ whiteSpace: 'normal' }}>{a.detail}</span></> },
               { t: 'Desde', v: (a) => <span style={{ whiteSpace: 'nowrap' }}>{dia(a.created_at)}</span> },
+              { t: 'Plan', v: (a) => a.plan_text
+                ? <button className="enlace chico" style={{ textAlign: 'left' }} onClick={() => setPlan(a)}>{a.plan_owner}<br /><span className="mini" style={{ color: diasHasta(a.plan_review_at) < 0 ? 'var(--rojo)' : 'var(--texto-2)', fontWeight: 400 }}>{diasHasta(a.plan_review_at) < 0 ? 'Revisión vencida el ' : 'Revisión el '}{dia(a.plan_review_at)}</span></button>
+                : <button className={'boton chico ' + (a.severity === 'ROJO' ? 'agua' : 'borde')} onClick={() => setPlan(a)}>{a.severity === 'ROJO' ? 'Abrir plan' : 'Seguimiento'}</button> },
               { t: '', v: (a) => <button className="boton borde chico" onClick={() => { setRes(a); setNotaRes('') }}>Resolver</button> },
             ]} />
           </div>
@@ -200,6 +204,7 @@ function Alertas() {
               </form>
             </Dialogo>
           )}
+          {plan && <PlanAlerta alerta={plan} nombre={plan.full_name} cerrar={() => setPlan(null)} listo={() => { setPlan(null); r.recargar() }} />}
         </>
       )
     }}</Carga>

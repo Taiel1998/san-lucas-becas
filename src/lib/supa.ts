@@ -21,6 +21,11 @@ export function crearSupabase(url: string, clave: string): Backend {
       if (r.error) throw new ErrorDatos(/not confirmed/i.test(r.error.message) ? 'SIN_VERIFICAR' : 'El correo o la clave no coinciden.')
     },
     async reenviar(email) { ok(await sb.auth.resend({ type: 'signup', email }) as any); return {} },
+    async recuperar(email) { ok(await sb.auth.resetPasswordForEmail(email) as any); return {} },
+    async restablecer(email, token, password) {
+      ok(await sb.auth.verifyOtp({ email, token, type: 'recovery' }) as any)
+      ok(await sb.auth.updateUser({ password }) as any)
+    },
     async salir() { await sb.auth.signOut() },
     async rpc(fn, args = {}) { return ok(await sb.rpc(fn, args)) },
     async listar(tabla, q: Consulta = {}) {

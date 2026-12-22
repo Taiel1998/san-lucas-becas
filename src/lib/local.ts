@@ -7,11 +7,12 @@ import m2 from '../../supabase/migrations/0002_identidad_y_becados.sql?raw'
 import m3 from '../../supabase/migrations/0003_aspirantes.sql?raw'
 import m4 from '../../supabase/migrations/0004_consultas.sql?raw'
 import m5 from '../../supabase/migrations/0005_seguridad.sql?raw'
+import datos from '../../supabase/datos_iniciales.sql?raw'
 import seed from '../../supabase/local/seed_demo.sql?raw'
 import { ErrorDatos, type Backend, type Consulta, type Sesion } from './backend'
 
-const VERSION = '12'
-const GUIONES = [shim, m1, m2, m3, m4, m5, seed]
+const VERSION = '13'
+const GUIONES = [shim, m1, m2, m3, m4, m5, datos, seed]
 const BASE = 'idb://san-lucas-becas-demo'
 const K_SESION = 'slb.sesion'
 const id = (s: string) => { if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error('Identificador inválido: ' + s); return `"${s}"` }
@@ -19,6 +20,8 @@ const id = (s: string) => { if (!/^[a-z_][a-z0-9_]*$/.test(s)) throw new Error('
 const fecha = (v: string) => v.replace(' ', 'T').replace(/([+-]\d\d)$/, '$1:00')
 const parsers = { 1700: parseFloat, 20: Number, 1184: fecha, 1114: fecha, 1082: (v: string) => v }
 
+// Funciones que solo consultan: no hace falta esperar a que se asiente nada en disco.
+const SOLO_LECTURA = /^(mi_|lista_|cartera_|tablero_|bandeja_|cola_|charlas_|convocatorias_|aliados_|portada_|indicadores_|rendimiento_|seguimiento_|nomina_|visitas_|preguntas_|buscar_|legajo$|auditoria$)/
 const borrarBase = () => new Promise((ok) => { const r = indexedDB.deleteDatabase('/pglite/' + BASE.slice(6)); r.onsuccess = r.onerror = r.onblocked = () => ok(null) })
 
 async function abrir() {
@@ -55,14 +58,18 @@ export async function crearLocal(): Promise<Backend> {
   const pg = await abrir()
   const leerSesion = (): Sesion | null => JSON.parse(localStorage.getItem(K_SESION) ?? 'null')
 
-  async function como<T>(f: (tx: any) => Promise<T>): Promise<T> {
+  // Lo escrito tiene que llegar a IndexedDB antes de avisar que se guardó: si no, recargar la página enseguida lo pierde.
+  const asentar = () => pg.syncToFs().catch(() => {})
+  async function como<T>(f: (tx: any) => Promise<T>, escribe = false): Promise<T> {
     const s = leerSesion()
     try {
-      return await pg.transaction(async (tx) => {
+      const r = await pg.transaction(async (tx) => {
         await tx.query(`select set_config('request.jwt.claim.sub', $1, true)`, [s?.userId ?? ''])
         await tx.exec(`set local role ${s ? 'authenticated' : 'anon'}`)
         return f(tx)
       }) as T
+      if (escribe) await asentar()
+      return r
     } catch (e: any) {
       throw new ErrorDatos(e.code === '42501' && /permission denied|row-level/.test(e.message) ? 'Tu perfil no tiene permiso para esta acción.' : e.message)
     }
@@ -85,11 +92,13 @@ export async function crearLocal(): Promise<Backend> {
       const codigo = String(crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000)
       await pg.query(`insert into auth.users (email, encrypted_password, raw_user_meta_data, demo_code) values ($1, demo.hash($2), $3, $4)`,
         [email, clave, JSON.stringify({ full_name: nombre }), codigo])
+      await asentar()
       return { codigoDemo: codigo }
     },
     async verificar(email, codigo) {
       const r = await pg.query(`update auth.users set email_confirmed_at = now(), demo_code = null where email = $1 and demo_code = $2 returning id`, [email.trim().toLowerCase(), codigo.trim()])
       if (!r.rows.length) throw new ErrorDatos('El código no coincide. Revisalo y probá de nuevo.')
+      await asentar()
     },
     async ingresar(email, clave) {
       const r = await pg.query<any>(`select id, email, email_confirmed_at from auth.users where email = $1 and encrypted_password = demo.hash($2)`, [email.trim().toLowerCase(), clave])
@@ -101,10 +110,21 @@ export async function crearLocal(): Promise<Backend> {
       const r = await pg.query<any>('select demo_code from auth.users where email = $1 and email_confirmed_at is null', [email.trim().toLowerCase()])
       return { codigoDemo: r.rows[0]?.demo_code ?? undefined }
     },
+    async recuperar(email) {
+      const codigo = String(crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000)
+      const r = await pg.query(`update auth.users set demo_code = $2 where email = $1 and email_confirmed_at is not null returning id`, [email.trim().toLowerCase(), codigo])
+      return r.rows.length ? { codigoDemo: codigo } : {}      // igual que Supabase: no revela si el correo tiene cuenta
+    },
+    async restablecer(email, codigo, clave) {
+      const r = await pg.query(`update auth.users set encrypted_password = demo.hash($3), demo_code = null
+        where email = $1 and demo_code = $2 and email_confirmed_at is not null returning id`, [email.trim().toLowerCase(), codigo.trim(), clave])
+      if (!r.rows.length) throw new ErrorDatos('El código no coincide. Revisalo y probá de nuevo.')
+      await asentar()
+    },
     async salir() { localStorage.removeItem(K_SESION) },
     rpc(fn, args = {}) {
       const k = Object.keys(args)
-      return como(async (tx) => (await tx.query(`select ${id(fn)}(${k.map((a, i) => `${id(a)} => $${i + 1}`).join(', ')}) as r`, k.map((a) => valor(args[a])))).rows[0].r)
+      return como(async (tx) => (await tx.query(`select ${id(fn)}(${k.map((a, i) => `${id(a)} => $${i + 1}`).join(', ')}) as r`, k.map((a) => valor(args[a])))).rows[0].r, !SOLO_LECTURA.test(fn))
     },
     listar(tabla, q: Consulta = {}) {
       const k = Object.keys(q.eq ?? {})
@@ -115,11 +135,11 @@ export async function crearLocal(): Promise<Backend> {
     },
     async insertar(tabla, fila) {
       const k = Object.keys(fila)
-      await como((tx) => tx.query(`insert into ${id(tabla)} (${k.map(id).join(', ')}) values (${k.map((_, i) => `$${i + 1}`).join(', ')})`, k.map((c) => valor(fila[c]))))
+      await como((tx) => tx.query(`insert into ${id(tabla)} (${k.map(id).join(', ')}) values (${k.map((_, i) => `$${i + 1}`).join(', ')})`, k.map((c) => valor(fila[c]))), true)
     },
     async actualizar(tabla, pk, cambios) {
       const k = Object.keys(cambios)
-      const n = await como(async (tx) => (await tx.query(`update ${id(tabla)} set ${k.map((c, i) => `${id(c)} = $${i + 2}`).join(', ')} where id = $1 returning id`, [pk, ...k.map((c) => valor(cambios[c]))])).rows.length)
+      const n = await como(async (tx) => (await tx.query(`update ${id(tabla)} set ${k.map((c, i) => `${id(c)} = $${i + 2}`).join(', ')} where id = $1 returning id`, [pk, ...k.map((c) => valor(cambios[c]))])).rows.length, true)
       if (!n) throw new ErrorDatos('Tu perfil no tiene permiso para esta acción.')
     },
     async subir(archivo, docId) {
@@ -127,6 +147,7 @@ export async function crearLocal(): Promise<Backend> {
       const ruta = `${s.userId}/${docId}-${Date.now()}`
       const data = await new Promise<string>((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result as string); r.onerror = () => mal(r.error); r.readAsDataURL(archivo) })
       await pg.query('insert into demo.files (path, owner, data) values ($1, $2, $3)', [ruta, s.userId, data])
+      await asentar()
       return ruta
     },
     async enlace(ruta) {

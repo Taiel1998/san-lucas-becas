@@ -85,6 +85,7 @@ export function Charlas() {
           <Encabezado titulo="Charlas informativas" bajada="Al cerrar una charla, quienes no vinieron quedan dados de baja.">
             <button className="boton agua" onClick={() => setLector(true)}>Acreditar con QR</button>
             <button className="boton borde" onClick={() => setNueva({ conv: conv.datos?.[0]?.id ?? '', cuando: '', lugar: '', cupo: '40' })}>Nueva charla</button>
+            <button className="boton borde" disabled={ocupado} onClick={() => hacer(async () => { const n = await db.rpc<number>('recordar_charlas'); if (!n) throw new Error('No hay reservas para recordar: se avisa una sola vez, dos días antes de cada charla.') }, 'Recordatorios enviados.')}>Recordar a los inscriptos</button>
           </Encabezado>
           <label className="opcion" style={{ maxWidth: 320, marginBottom: 16, alignItems: 'center' }}><input type="checkbox" style={{ marginTop: 0 }} checked={verPasadas} onChange={(ev) => setVerPasadas(ev.target.checked)} />Mostrar también las cerradas</label>
           <div className="pila">
@@ -257,49 +258,75 @@ function Evaluacion({ x, cerrar, recargar }: { x: any; cerrar: () => void; recar
 
 // ------------------------------------------------------------------ Aliados estratégicos
 const TIPOS: Record<string, string> = { COLEGIO: 'Colegio', VICARIA: 'Vicaría', OTRO: 'Otra institución' }
+type Aliado = { id?: string; name: string; kind: string; zone: string; contact_email: string; visitas: string[]; historia: { anio: string; referidos: string; becados: string }[]; active: boolean }
 export function Aliados() {
   const { db } = usarSesion()
   const { hacer, ocupado } = usarAccion()
   const r = usarDatos(() => db.rpc<any[]>('rendimiento_aliados'))
-  const [nuevo, setNuevo] = useState<null | { name: string; kind: string; zone: string; contact_email: string; visita: string }>(null)
+  const [f, setF] = useState<Aliado | null>(null)
+  const [fecha, setFecha] = useState('')
+  const editar = (x: any) => { setFecha(''); setF({ id: x.id, name: x.name, kind: x.kind, zone: x.zone, contact_email: x.contact_email, visitas: [...(x.visit_dates ?? [])].sort(), active: x.active,
+    historia: Object.entries(x.historical_yield ?? {}).sort().map(([anio, v]: [string, any]) => ({ anio, referidos: String(v.referidos ?? ''), becados: String(v.becados ?? '') })) }) }
+  const proxima = (x: any) => [...(x.visit_dates ?? [])].sort().find((d: string) => d >= hoyISO())
+  const guardar = () => hacer(async () => {
+    const hist = Object.fromEntries(f!.historia.filter((h) => /^\d{4}$/.test(h.anio.trim())).map((h) => [h.anio.trim(), { referidos: Number(h.referidos) || 0, becados: Number(h.becados) || 0 }]))
+    const datos = { name: f!.name.trim(), kind: f!.kind, zone: f!.zone.trim(), contact_email: f!.contact_email.trim().toLowerCase(), visit_dates: `{${f!.visitas.join(',')}}`, historical_yield: hist, active: f!.active }
+    await (f!.id ? db.actualizar('partner_schools', f!.id, datos) : db.insertar('partner_schools', datos))
+    setF(null); r.recargar()
+  }, 'Aliado guardado.')
   return (
-    <Carga r={r}>{(lista) => (
-      <>
-        <Encabezado titulo="Aliados estratégicos" bajada="Colegios, vicarías y organizaciones que acercan postulantes.">
-          <button className="boton" onClick={() => setNuevo({ name: '', kind: 'COLEGIO', zone: '', contact_email: '', visita: '' })}>Agregar aliado</button>
-          <Exportar nombre="aliados" titulo="Rendimiento de aliados" columnas={['Aliado', 'Tipo', 'Zona', 'Contacto', 'Referidos', 'Pre-aprobados', 'Fueron a la charla', 'Becados', 'Próxima visita', 'Recordatorio']}
-            filas={() => lista.map((x) => [x.name, TIPOS[x.kind], x.zone, x.contact_email, x.referidos, x.preaprobados, x.asistieron, x.becados, x.visit_dates?.[0] ?? '', x.reminder_sent_at ? dia(x.reminder_sent_at) : ''])} />
-        </Encabezado>
-        <div className="panel liso">
-          <Tabla filas={lista} clave={(x) => x.id} vacio={<Vacio titulo="Todavía no cargaste aliados" />} cols={[
-            { t: 'Aliado', v: (x) => <><b>{x.name}</b><br /><span className="mini tenue">{TIPOS[x.kind]}, {x.zone}. {x.contact_email}</span></> },
-            { t: 'Referidos', v: (x) => x.referidos, num: true }, { t: 'Pre-aprobados', v: (x) => x.preaprobados, num: true },
-            { t: 'Fueron a la charla', v: (x) => x.asistieron, num: true }, { t: 'Becados', v: (x) => x.becados, num: true },
-            { t: 'Próxima visita', v: (x) => x.visit_dates?.[0] ? dia(x.visit_dates[0]) : 'Sin fecha' },
-            { t: 'Recordatorio', v: (x) => x.reminder_sent_at ? <span className="chico">Enviado el {dia(x.reminder_sent_at)}</span>
-              : <button className="boton borde chico" disabled={ocupado} onClick={() => hacer(async () => { await db.actualizar('partner_schools', x.id, { reminder_sent_at: new Date().toISOString() }); r.recargar() }, 'Recordatorio registrado.')}>Registrar envío</button> },
-          ]} />
-        </div>
-        <p className="mini tenue" style={{ marginTop: 10 }}>El recordatorio se registra a mano: el envío automático de correos a los aliados todavía no está conectado.</p>
-        {nuevo && (
-          <Dialogo titulo="Agregar aliado" cerrar={() => setNuevo(null)}>
-            <form className="pila" onSubmit={(ev) => {
-              ev.preventDefault()
-              hacer(async () => { await db.insertar('partner_schools', { name: nuevo.name.trim(), kind: nuevo.kind, zone: nuevo.zone.trim(), contact_email: nuevo.contact_email.trim(), visit_dates: nuevo.visita ? `{${nuevo.visita}}` : '{}' }); setNuevo(null); r.recargar() }, 'Aliado agregado.')
-            }}>
-              <Campo etiqueta="Nombre de la institución">{(p) => <input {...p} required minLength={3} value={nuevo.name} onChange={(ev) => setNuevo({ ...nuevo, name: ev.target.value })} />}</Campo>
-              <div className="grilla" style={{ '--min': '150px', '--g': '10px' } as any}>
-                <Campo etiqueta="Tipo">{(p) => <select {...p} value={nuevo.kind} onChange={(ev) => setNuevo({ ...nuevo, kind: ev.target.value })}>{Object.entries(TIPOS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</Campo>
-                <Campo etiqueta="Zona">{(p) => <input {...p} required value={nuevo.zone} onChange={(ev) => setNuevo({ ...nuevo, zone: ev.target.value })} />}</Campo>
-              </div>
-              <Campo etiqueta="Correo de contacto">{(p) => <input {...p} type="email" required value={nuevo.contact_email} onChange={(ev) => setNuevo({ ...nuevo, contact_email: ev.target.value })} />}</Campo>
-              <Campo etiqueta="Próxima visita (opcional)">{(p) => <input {...p} type="date" value={nuevo.visita} onChange={(ev) => setNuevo({ ...nuevo, visita: ev.target.value })} />}</Campo>
-              <button className="boton" disabled={ocupado}>Agregar</button>
-            </form>
-          </Dialogo>
-        )}
-      </>
-    )}</Carga>
+    <Carga r={r}>{(lista) => {
+      const sinAviso = lista.filter((x) => x.active && (!x.reminder_sent_at || new Date(x.reminder_sent_at).getFullYear() < new Date().getFullYear())).length
+      return (
+        <>
+          <Encabezado titulo="Aliados estratégicos" bajada="Colegios, vicarías y organizaciones que acercan postulantes. Tocá uno para editarlo.">
+            <button className="boton" onClick={() => { setFecha(''); setF({ name: '', kind: 'COLEGIO', zone: '', contact_email: '', visitas: [], historia: [], active: true }) }}>Agregar aliado</button>
+            <button className="boton borde" disabled={ocupado || !sinAviso} onClick={() => hacer(async () => { const n = await db.rpc<number>('recordar_aliados'); r.recargar(); if (!n) throw new Error('Ya estaban todos avisados este año.') }, 'Recordatorio anual enviado.')}>Enviar recordatorio anual{sinAviso > 0 && ` (${sinAviso})`}</button>
+            <Exportar nombre="aliados" titulo="Rendimiento de aliados" columnas={['Aliado', 'Tipo', 'Zona', 'Contacto', 'Referidos', 'Pre-aprobados', 'Fueron a la charla', 'Becados', 'Próxima visita', 'Recordatorio']}
+              filas={() => lista.map((x) => [x.name, TIPOS[x.kind], x.zone, x.contact_email, x.referidos, x.preaprobados, x.asistieron, x.becados, proxima(x) ?? '', x.reminder_sent_at ? dia(x.reminder_sent_at) : ''])} />
+          </Encabezado>
+          <div className="panel liso">
+            <Tabla filas={lista} clave={(x) => x.id} alAbrir={editar} vacio={<Vacio titulo="Todavía no cargaste aliados" />} cols={[
+              { t: 'Aliado', v: (x) => <><b>{x.name}</b>{!x.active && <> <Sello>Inactivo</Sello></>}<br /><span className="mini tenue">{TIPOS[x.kind]}, {x.zone}. {x.contact_email}</span></> },
+              { t: 'Referidos', v: (x) => x.referidos, num: true }, { t: 'Pre-aprobados', v: (x) => x.preaprobados, num: true },
+              { t: 'Fueron a la charla', v: (x) => x.asistieron, num: true }, { t: 'Becados', v: (x) => x.becados, num: true },
+              { t: 'Años anteriores', v: (x) => { const h = Object.entries(x.historical_yield ?? {}).sort().reverse() as [string, any][]; return h.length ? <span className="mini">{h.slice(0, 2).map(([a, v]) => `${a}: ${v.becados} de ${v.referidos}`).join(' · ')}</span> : <span className="mini tenue">Sin historial</span> } },
+              { t: 'Próxima visita', v: (x) => proxima(x) ? dia(proxima(x)) : <span className="tenue">Sin fecha</span> },
+              { t: 'Recordatorio anual', v: (x) => x.reminder_sent_at ? <span className="chico">Enviado el {dia(x.reminder_sent_at)}</span> : <Sello k="EN_REVISION">Pendiente</Sello> },
+            ]} />
+          </div>
+          <p className="mini tenue" style={{ marginTop: 10 }}>El recordatorio anual avisa dentro de la plataforma a las cuentas de cada aliado, con la fecha de cierre de la convocatoria. El envío por correo se activa al conectar el servicio de correo.</p>
+          {f && (
+            <Dialogo titulo={f.id ? 'Editar aliado' : 'Agregar aliado'} cerrar={() => setF(null)}>
+              <form className="pila" onSubmit={(ev) => { ev.preventDefault(); guardar() }}>
+                <Campo etiqueta="Nombre de la institución">{(p) => <input {...p} required minLength={3} value={f.name} onChange={(ev) => setF({ ...f, name: ev.target.value })} />}</Campo>
+                <div className="grilla" style={{ '--min': '150px', '--g': '10px' } as any}>
+                  <Campo etiqueta="Tipo">{(p) => <select {...p} value={f.kind} onChange={(ev) => setF({ ...f, kind: ev.target.value })}>{Object.entries(TIPOS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</Campo>
+                  <Campo etiqueta="Zona">{(p) => <input {...p} required value={f.zone} onChange={(ev) => setF({ ...f, zone: ev.target.value })} />}</Campo>
+                </div>
+                <Campo etiqueta="Correo de contacto">{(p) => <input {...p} type="email" required value={f.contact_email} onChange={(ev) => setF({ ...f, contact_email: ev.target.value })} />}</Campo>
+                <fieldset className="campo"><legend className="titulo">Agenda de visitas</legend>
+                  {f.visitas.length > 0 && <div className="chips">{f.visitas.map((d) => (
+                    <span key={d} className="chip" style={d < hoyISO() ? { opacity: 0.65 } : undefined}>{dia(d)}<button type="button" className="quitar" aria-label={'Quitar la visita del ' + dia(d)} onClick={() => setF({ ...f, visitas: f.visitas.filter((v) => v !== d) })}>×</button></span>))}</div>}
+                  <div className="fila" style={{ '--g': '8px' } as any}><input type="date" aria-label="Fecha de la visita" value={fecha} onChange={(ev) => setFecha(ev.target.value)} style={{ flex: '1 1 150px' }} />
+                    <button type="button" className="boton borde chico" disabled={!fecha || f.visitas.includes(fecha)} onClick={() => { setF({ ...f, visitas: [...f.visitas, fecha].sort() }); setFecha('') }}>Agregar fecha</button></div>
+                </fieldset>
+                <fieldset className="campo"><legend className="titulo">Resultados de años anteriores</legend>
+                  {f.historia.map((h, i) => (
+                    <div key={i} className="grilla" style={{ '--min': '80px', '--g': '8px' } as any}>
+                      {([['anio', 'Año'], ['referidos', 'Referidos'], ['becados', 'Becados']] as const).map(([k, t]) => (
+                        <input key={k} aria-label={t + ', fila ' + (i + 1)} placeholder={t} inputMode="numeric" value={h[k]} onChange={(ev) => setF({ ...f, historia: f.historia.map((y, n) => n === i ? { ...y, [k]: ev.target.value } : y) })} />))}
+                    </div>))}
+                  <div><button type="button" className="boton borde chico" onClick={() => setF({ ...f, historia: [...f.historia, { anio: '', referidos: '', becados: '' }] })}>Agregar un año</button></div>
+                </fieldset>
+                {f.id && <label className="opcion"><input type="checkbox" checked={f.active} onChange={(ev) => setF({ ...f, active: ev.target.checked })} />Aliado activo (aparece en el formulario de postulación)</label>}
+                <button className="boton" disabled={ocupado}>Guardar</button>
+              </form>
+            </Dialogo>
+          )}
+        </>
+      )
+    }}</Carga>
   )
 }
 

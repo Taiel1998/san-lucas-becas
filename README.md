@@ -47,8 +47,8 @@ Dos cosas a tener en cuenta en modo demo: los datos viven solo en ese navegador 
 | `npm run dev` | Servidor de desarrollo |
 | `npm run build` | Revisa tipos y compila a `dist/` |
 | `npm run preview` | Sirve lo compilado en <http://localhost:4173> |
-| `npm test` | 76 pruebas de la base: reglas de negocio y permisos |
-| `npm run e2e` | 12 flujos de punta a punta en el navegador (necesita `npm run build` antes) |
+| `npm test` | 86 pruebas de la base: reglas de negocio y permisos |
+| `npm run e2e` | 15 flujos de punta a punta en el navegador (necesita `npm run build` antes) |
 | `npm run verificar` | Todo lo anterior, en orden |
 
 Para `npm run e2e` en otra computadora, instalá el navegador una vez con `npx playwright install chromium`.

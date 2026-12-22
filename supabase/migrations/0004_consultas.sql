@@ -22,6 +22,15 @@ create function convocatorias_publicas() returns jsonb language sql stable secur
       greatest(0, c.max_applicants - (select count(*) from applications a where a.convocation_id = c.id)) places_left
     from convocations c join universities u on u.id = c.university_id where c.active and current_date between c.open_at and c.close_at) x $$;
 
+-- Lo que la portada muestra antes del registro: video explicativo y catálogo de carreras compatibles.
+create function portada_publica() returns jsonb language sql stable security definer set search_path = public, pg_temp as $$
+  select jsonb_build_object(
+    'video_url', coalesce((select value->>'video_url' from settings where id = 'portada'), ''),
+    'carreras', (select coalesce(jsonb_agg(x order by x.career_name, x.university_name), '[]') from (
+      select c.id, c.career_name, c.university_name, c.university_id,
+        exists (select from convocations k where k.university_id = c.university_id and k.active and current_date between k.open_at and k.close_at) abierta
+      from universities_careers c where c.active and c.is_compatible) x)) $$;
+
 create function aliados_publicos() returns jsonb language sql stable security definer set search_path = public, pg_temp as
 $$ select coalesce(jsonb_agg(jsonb_build_object('id', id, 'name', name) order by name), '[]') from partner_schools where active $$;
 
@@ -219,7 +228,8 @@ create function bandeja_alertas() returns jsonb language plpgsql stable security
 begin
   perform exigir_rol('ADMIN_FUNDACION');
   return (select coalesce(jsonb_agg(x order by x.severity desc, x.created_at), '[]') from (
-    select a.id, a.entity_id scholarship_id, s.scholar_id, p.full_name, u.name university_name, s.study_year, a.rule, a.alert_type, a.severity, a.detail, a.period, a.created_at
+    select a.id, a.entity_id scholarship_id, s.scholar_id, p.full_name, u.name university_name, s.study_year, a.rule, a.alert_type, a.severity, a.detail, a.period, a.created_at,
+      a.plan_text, a.plan_owner, a.plan_review_at, a.plan_at
     from risk_alerts a join scholarships s on s.id = a.entity_id join users_profiles p on p.id = s.scholar_id join universities u on u.id = s.university_id
     where a.resolved_at is null and s.status not in ('NO_RENOVADA','EGRESADO','BAJA_ABANDONO')) x);
 end $$;
@@ -359,6 +369,8 @@ begin
         (select to_jsonb(e) || jsonb_build_object(
             'dupla', (select string_agg(q.full_name, ' y ' order by q.full_name) from users_profiles q where q.id = any(e.volunteer_pair_ids)),
             'visitador', (select full_name from users_profiles where id = e.visited_by),
+            'nosis_doc', (select jsonb_build_object('file_name', d.file_name, 'storage_path', d.storage_path, 'updated_at', d.updated_at)
+                            from documents d where d.owner_type = 'NOSIS' and d.owner_id = e.id),
             'dictamino', (select full_name from users_profiles where id = e.verdict_by))
            from socioeconomic_evaluations e where e.application_id = a.id) socio,
         (select to_jsonb(x) from university_exam_records x where x.application_id = a.id) universidad,

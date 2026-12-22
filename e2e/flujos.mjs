@@ -311,6 +311,66 @@ prueba('Aliado estratégico: ve la etapa de sus referidos, sin datos sensibles',
   await a.salir()
 })
 
+// ---------------------------------------------------------------- 3. Lo que completa la especificación
+prueba('Portada: busca una carrera, ve el video y recupera una clave olvidada', async (a) => {
+  const { p, ir, ve, boton, foto } = a
+  await p.goto(BASE); await ve('¿Qué podés estudiar?')
+  assert.ok(await p.locator('.video video, .video iframe').count(), 'la portada muestra el video explicativo')
+  await p.getByLabel('Carrera').fill('enfermeria')                     // sin tilde: tiene que encontrarla igual
+  await ve('Enfermería'); await ve('Convocatoria abierta'); await foto('01b-buscador-de-carreras')
+  await p.getByLabel('Carrera').fill('astronomía'); await ve('no está entre las que cubre la beca')
+  await ir('/ingresar'); await boton('Olvidé mi clave')
+  await p.getByLabel('Correo electrónico').fill('becado9@demo.test'); await boton('Enviarme el código')
+  const codigo = await p.locator('.nota.ambar b').innerText()
+  await p.getByLabel('Código recibido').fill('000000'); await p.getByLabel('Clave nueva').fill('clave-nueva-9'); await boton('Guardar y entrar')
+  await ve('El código no coincide')
+  await p.getByLabel('Código recibido').fill(codigo); await foto('01c-recuperar-clave'); await boton('Guardar y entrar')
+  await p.locator('.barra').waitFor(); await ve('Hola,')
+  await a.salir()
+  await a.entrar('becado9@demo.test', 'clave-nueva-9'); await ve('Hola,'); await a.salir()
+})
+
+prueba('Fundación: plan de intervención, egreso, agenda de aliados y recordatorios', async (a) => {
+  const { p, ir, ve, boton, aviso, foto } = a
+  await a.entrar('fundacion@demo.test')
+  await ir('/alertas'); await p.getByLabel('Mostrar').selectOption({ label: 'Críticas sin plan' })
+  await boton('Abrir plan')
+  await p.getByLabel('¿Qué se va a hacer?').fill('Reunión con la familia y con la tutora para ordenar la cursada del próximo cuatrimestre.')
+  await foto('62-plan-de-intervencion'); await boton('Guardar plan'); await aviso('Plan guardado')
+  await p.getByLabel('Mostrar').selectOption({ label: 'Solo críticas' }); await ve('Revisión el')
+
+  await ir('/becados'); await p.getByLabel('Nombre o DNI').fill('Abril Dom'); await p.getByText('Abril Domínguez').first().click()
+  await boton('Registrar egreso o baja')
+  await p.getByLabel('Nota').fill('Rindió el último final. Acto de colación en abril.'); await foto('63-egreso'); await boton('Registrar egreso'); await aviso('Egreso registrado.')
+  await ve('Egresó')
+  assert.equal(await p.getByRole('button', { name: 'Registrar egreso o baja' }).count(), 0, 'una beca cerrada no se vuelve a cerrar')
+
+  await ir('/aliados'); await p.getByText('Centro comunitario Santa Rosa (ejemplo)').click()
+  await p.getByLabel('Fecha de la visita').fill(enDias(20)); await boton('Agregar fecha')
+  await boton('Agregar un año'); await p.getByLabel('Año, fila 1').fill('2025'); await p.getByLabel('Referidos, fila 1').fill('8'); await p.getByLabel('Becados, fila 1').fill('2')
+  await foto('8b-aliado-agenda'); await boton('Guardar'); await aviso('Aliado guardado.'); await ve('2025: 2 de 8')
+  await p.getByRole('button', { name: /Enviar recordatorio anual/ }).click(); await aviso('Recordatorio anual enviado.')
+
+  await ir('/cronograma'); await p.getByLabel('Nueva tarea').fill('Reservar proyector para la charla'); await p.getByLabel('Responsable').fill('Coordinación')
+  await p.getByLabel('Vence').fill(enDias(6)); await p.getByLabel('Convocatoria').selectOption({ index: 1 }); await boton('Agregar'); await aviso('Tarea agregada.')
+
+  await ir('/configuracion'); await p.getByLabel('Enlace del video').fill('https://www.youtube.com/watch?v=dQw4w9WgXcQ')
+  await p.locator('form', { has: p.getByLabel('Enlace del video') }).getByRole('button', { name: 'Guardar' }).click(); await aviso('Video de la página de inicio guardado.')
+  await a.salir()
+  await p.goto(BASE); await p.locator('.video iframe[src*="youtube-nocookie.com/embed/dQw4w9WgXcQ"]').waitFor()
+})
+
+prueba('Referente UADE: confirma la regularidad de varios becados con una planilla', async (a) => {
+  const { p, ir, ve, foto } = a
+  await a.entrar('uade@demo.test'); await ir('/becados')
+  const dnis = [...(await p.locator('main').innerText()).matchAll(/DNI (\d{7,8})/g)].map((m) => m[1]).slice(0, 2)
+  assert.equal(dnis.length, 2, 'hay becados de UADE para confirmar')
+  const csv = 'DNI;Regular;Materias;Promedio\n' + dnis.map((d, i) => `${d};sí;${3 + i};7,${5 + i}`).join('\n') + '\n99999999;sí;3;8\n'
+  await p.locator('input[type=file]').setInputFiles({ name: 'regularidad.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) })
+  await ve('Se cargaron 2 de 3 filas'); await ve('No hay un becado activo con el DNI 99999999'); await foto('33-regularidad-por-planilla')
+  await a.salir()
+})
+
 // ---------------------------------------------------------------- ejecución
 await levantar()
 if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true })
