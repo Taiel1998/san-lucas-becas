@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type Comp
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import type { Rol } from './lib/backend'
 import { e, fechaHora, ROLES } from './lib/formato'
-import { Acceso, Portada } from './paginas/publico'
+import { Acceso, ClaveNueva, Portada } from './paginas/publico'
 import { usarSesion } from './sesion'
 import { Avatar, Confirmar, Dialogo, Marca, Riesgo, usarDatos, Vacio } from './ui'
 import { Icono } from './iconos'
@@ -45,8 +45,10 @@ const ICONOS: Record<string, string> = {
 }
 
 export default function App() {
-  const { perfil } = usarSesion()
+  const { db, perfil } = usarSesion()
   const { pathname } = useLocation()
+  const [enlace, setEnlace] = useState(db.enlaceAbierto)
+  useEffect(() => { if (perfil && enlace === 'vencido') setEnlace(undefined) }, [perfil, enlace])
   const primera = useRef(true)
   useEffect(() => {
     window.scrollTo(0, 0)
@@ -57,11 +59,12 @@ export default function App() {
     return (
       <Routes>
         <Route path="/" element={<Portada />} />
-        <Route path="/ingresar" element={<Acceso />} />
+        <Route path="/ingresar" element={<Acceso vencido={enlace === 'vencido'} />} />
         <Route path="/registro" element={<Acceso registro />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<Navigate to={enlace ? '/ingresar' : '/'} replace />} />
       </Routes>
     )
+  if (enlace === 'clave') return <ClaveNueva listo={() => setEnlace(undefined)} />
   return <Armazon />
 }
 

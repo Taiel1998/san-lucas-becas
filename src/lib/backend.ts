@@ -23,6 +23,10 @@ export interface Backend {
   recuperar(email: string): Promise<{ codigoDemo?: string }>
   /** Cambia la clave con el código recibido. */
   restablecer(email: string, codigo: string, clave: string): Promise<void>
+  /** Con qué enlace del correo se abrió la página: el de elegir una clave nueva, o uno que ya no sirve. */
+  enlaceAbierto?: 'clave' | 'vencido'
+  /** Elige la clave nueva después de abrir el enlace del correo, que ya dejó la sesión iniciada. */
+  cambiarClave?(clave: string): Promise<void>
   salir(): Promise<void>
   rpc<T = any>(fn: string, args?: Record<string, unknown>): Promise<T>
   listar<T = any>(tabla: string, q?: Consulta): Promise<T[]>

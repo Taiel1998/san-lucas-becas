@@ -150,7 +150,46 @@ const CUENTAS: [string, string, string][] = import.meta.env.VITE_SUPABASE_URL ? 
   ['Referente UADE', 'Paula', 'uade@demo.test'], ['Aliado', 'Sergio', 'aliado@demo.test'],
 ]
 
-export function Acceso({ registro = false }: { registro?: boolean }) {
+function Marco({ children }: { children: ReactNode }) {
+  return (
+    <main className="acceso">
+      <aside className="lado">
+        <Emblema />
+        <p className="lema"><b>Fundación Pastoral</b><span>Universitaria San Lucas</span></p>
+        <p className="tenue">Plataforma de becas</p>
+      </aside>
+      <div className="formulario">
+      <div className="pila" style={{ width: 'min(440px, 100%)', '--g': '18px' } as any}>
+        <div className="solo-angosto"><Marca /></div>
+        {children}
+      </div>
+      </div>
+    </main>
+  )
+}
+
+/** Se llega con el enlace del correo de recuperación: la sesión ya está iniciada y solo falta la clave. */
+export function ClaveNueva({ listo }: { listo: () => void }) {
+  const { db, perfil } = usarSesion()
+  const nav = useNavigate()
+  const avisar = usarAviso()
+  const [clave, setClave] = useState('')
+  return (
+    <Marco>
+      <Form className="panel pila" revisar={() => claveCorta(clave)} enviar={async () => { await db.cambiarClave!(clave); nav('/', { replace: true }); listo(); avisar('Clave cambiada.') }}>{(ocupado) => <>
+        <h1>Elegí una clave nueva</h1>
+        <p className="tenue chico">Para la cuenta <b>{perfil!.email}</b>.</p>
+        <input type="email" autoComplete="username" value={perfil!.email} readOnly hidden />
+        <Clave etiqueta="Clave nueva" ayuda="Al menos 8 caracteres." autoComplete="new-password" valor={clave} cambiar={(ev) => setClave(ev.target.value)} />
+        <button className="boton ancho" disabled={ocupado}>Guardar y entrar</button>
+      </>}</Form>
+    </Marco>
+  )
+}
+
+const claveCorta = (clave: string) => ({ clave: clave.length < 8 ? 'Tiene que tener al menos 8 caracteres.' : '' })
+
+export function Acceso({ registro = false, vencido = false }: { registro?: boolean; vencido?: boolean }) {
   const { db, recargar } = usarSesion()
   const nav = useNavigate()
   const avisar = usarAviso()
@@ -159,7 +198,6 @@ export function Acceso({ registro = false }: { registro?: boolean }) {
   const [f, setF] = useState({ nombre: '', email: '', clave: '', codigo: '' })
   const [codigoDemo, setCodigoDemo] = useState<string>()
   const c = (k: keyof typeof f) => (ev: { target: { value: string } }) => setF({ ...f, [k]: ev.target.value })
-  const claveCorta = () => ({ clave: f.clave.length < 8 ? 'Tiene que tener al menos 8 caracteres.' : '' })
   const donde: [RegExp, string][] = [[/código/i, 'codigo'], [/cuenta con ese correo/i, 'email']]
 
   const entrar = async (email: string, clave: string, destino = '/') => { await db.ingresar(email, clave); await recargar(); nav(destino) }
@@ -174,19 +212,11 @@ export function Acceso({ registro = false }: { registro?: boolean }) {
   const correo = <Campo etiqueta="Correo electrónico" n="email">{(p) => <input {...p} type="email" autoComplete="email" value={f.email} onChange={c('email')} required />}</Campo>
 
   return (
-    <main className="acceso">
-      <aside className="lado">
-        <Emblema />
-        <p className="lema"><b>Fundación Pastoral</b><span>Universitaria San Lucas</span></p>
-        <p className="tenue">Plataforma de becas</p>
-      </aside>
-      <div className="formulario">
-      <div className="pila" style={{ width: 'min(440px, 100%)', '--g': '18px' } as any}>
-        <div className="solo-angosto"><Marca /></div>
+    <Marco>
         {paso === 'codigo' ? (
           <Form key="codigo" className="panel pila" ubicar={donde} enviar={async () => { await db.verificar(f.email, f.codigo); await entrar(f.email, f.clave, '/postulacion') }}>{(ocupado) => <>
             <h1>Confirmá tu correo</h1>
-            <p className="tenue chico">Te enviamos un código de 6 números a <b>{f.email}</b>.</p>
+            <p className="tenue chico">Te enviamos un código de 6 números a <b>{f.email}</b>.{db.modo === 'supabase' && ' Si el correo trae un enlace en vez de un código, tocalo.'}</p>
             {codigoDemo && demo(<>Modo demo: no se envían correos. Tu código es <b>{codigoDemo}</b>.</>)}
             {codigo('Código de verificación')}
             <button className="boton ancho" disabled={ocupado}>Confirmar y entrar</button>
@@ -202,9 +232,9 @@ export function Acceso({ registro = false }: { registro?: boolean }) {
             <p className="chico"><button type="button" className="enlace" onClick={() => setPaso('datos')}>Volver a ingresar</button></p>
           </>}</Form>
         ) : paso === 'nueva' ? (
-          <Form key="nueva" className="panel pila" ubicar={donde} revisar={claveCorta} enviar={async () => { await db.restablecer(f.email, f.codigo, f.clave); await entrar(f.email, f.clave); avisar('Clave cambiada.') }}>{(ocupado) => <>
+          <Form key="nueva" className="panel pila" ubicar={donde} revisar={() => claveCorta(f.clave)} enviar={async () => { await db.restablecer(f.email, f.codigo, f.clave); await entrar(f.email, f.clave); avisar('Clave cambiada.') }}>{(ocupado) => <>
             <h1>Elegí una clave nueva</h1>
-            <p className="tenue chico">Si <b>{f.email}</b> tiene cuenta, ya le llegó un código de 6 números.</p>
+            <p className="tenue chico">Si <b>{f.email}</b> tiene cuenta, ya le llegó un código de 6 números.{db.modo === 'supabase' && ' Si el correo trae un enlace en vez de un código, tocalo.'}</p>
             {demo(codigoDemo ? <>Modo demo: no se envían correos. Tu código es <b>{codigoDemo}</b>.</> : 'Modo demo: no hay una cuenta confirmada con ese correo.')}
             {codigo('Código recibido')}
             <Clave etiqueta="Clave nueva" ayuda="Al menos 8 caracteres." autoComplete="new-password" valor={f.clave} cambiar={c('clave')} />
@@ -213,7 +243,7 @@ export function Acceso({ registro = false }: { registro?: boolean }) {
           </>}</Form>
         ) : registro ? (
           <Form key="registro" className="panel pila" ubicar={donde}
-            revisar={() => ({ ...claveCorta(), nombre: f.nombre.trim().split(/\s+/).length < 2 ? 'Escribí tu nombre y tu apellido, como en tu DNI.' : '' })}
+            revisar={() => ({ ...claveCorta(f.clave), nombre: f.nombre.trim().split(/\s+/).length < 2 ? 'Escribí tu nombre y tu apellido, como en tu DNI.' : '' })}
             enviar={async () => { setCodigoDemo((await db.registrar(f.email, f.clave, f.nombre.trim())).codigoDemo); setPaso('codigo') }}>{(ocupado) => <>
             <h1>Creá tu cuenta</h1>
             <Campo etiqueta="Nombre y apellido" n="nombre">{(p) => <input {...p} autoComplete="name" value={f.nombre} onChange={c('nombre')} required />}</Campo>
@@ -225,6 +255,7 @@ export function Acceso({ registro = false }: { registro?: boolean }) {
         ) : (
           <Form key="ingreso" className="panel pila" enviar={ingresar}>{(ocupado) => <>
             <h1>Ingresá</h1>
+            {vencido && <p className="nota ambar">Ese enlace ya se usó o venció. Ingresá con tu clave, o pedí un correo nuevo con «Olvidé mi clave».</p>}
             {correo}
             <Clave etiqueta="Clave" autoComplete="current-password" valor={f.clave} cambiar={c('clave')} />
             <button className="boton ancho" disabled={ocupado}>Ingresar</button>
@@ -240,8 +271,6 @@ export function Acceso({ registro = false }: { registro?: boolean }) {
           </div>
         )}
         <p className="chico" style={{ textAlign: 'center' }}><Link className="enlace" to="/">Volver al inicio</Link></p>
-      </div>
-      </div>
-    </main>
+    </Marco>
   )
 }

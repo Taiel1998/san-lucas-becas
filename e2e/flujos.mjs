@@ -35,7 +35,7 @@ const enDias = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('sv-SE
 let servidor
 async function levantar() {
   if (await fetch(BASE).then((r) => r.ok, () => false)) return
-  servidor = spawn('npx', ['vite', 'preview', '--port', new URL(BASE).port, '--strictPort', '--host', '127.0.0.1'], { stdio: 'ignore' })
+  servidor = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--port', new URL(BASE).port, '--strictPort', '--host', '127.0.0.1'], { stdio: 'ignore' })
   for (let i = 0; i < 60; i++) { if (await fetch(BASE).then((r) => r.ok, () => false)) return; await new Promise((r) => setTimeout(r, 500)) }
   throw new Error('No se pudo levantar la aplicación en ' + BASE)
 }
@@ -357,6 +357,18 @@ prueba('Portada: busca una carrera, ve el video y recupera una clave olvidada', 
   await p.locator('.barra').waitFor(); await ve('Hola,')
   await a.salir()
   await a.entrar('becado9@demo.test', 'clave-nueva-9'); await ve('Hola,'); await a.salir()
+})
+
+// Mientras no haya correo propio, Supabase manda un enlace en vez de un código: se arma uno igual con la API de administración local.
+if (process.env.SERVICIO) prueba('Clave olvidada con el enlace del correo, y enlace ya usado', async (a) => {
+  const { p, ve, boton, aviso } = a, k = process.env.SERVICIO
+  const { action_link } = await fetch(process.env.VITE_SUPABASE_URL + '/auth/v1/admin/generate_link', { method: 'POST', headers: { apikey: k, authorization: 'Bearer ' + k, 'content-type': 'application/json' }, body: JSON.stringify({ type: 'recovery', email: 'becado8@demo.test' }) }).then((r) => r.json())
+  const abrir = async () => { const d = (await fetch(action_link, { redirect: 'manual' })).headers.get('location'); await p.goto('about:blank'); await p.goto(BASE + new URL(d).hash) }
+  await abrir(); await ve('Elegí una clave nueva'); await ve('becado8@demo.test')
+  await p.getByLabel('Clave nueva').fill('corta'); await boton('Guardar y entrar'); await ve('al menos 8 caracteres')
+  await p.getByLabel('Clave nueva').fill('clave-nueva-8'); await boton('Guardar y entrar'); await aviso('Clave cambiada.'); await ve('Hola,')
+  await a.salir(); await a.entrar('becado8@demo.test', 'clave-nueva-8'); await ve('Hola,'); await a.salir()
+  await abrir(); await ve('Ese enlace ya se usó o venció')
 })
 
 prueba('Fundación: plan de intervención, egreso, agenda de aliados y recordatorios', async (a) => {

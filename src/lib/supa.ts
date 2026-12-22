@@ -8,11 +8,14 @@ const PAGINA = 1000, TANDA = 100
 const K_SESION = 'slb.sesion'   // quién entró por última vez en este dispositivo: permite abrir la aplicación sin señal
 
 export function crearSupabase(url: string, clave: string): Backend {
+  // se mira antes de crear el cliente, que toma la sesión de la dirección y la borra
+  const enlaceAbierto = /[#&]type=recovery(&|$)/.test(location.hash) ? 'clave' : /[#&]error_code=/.test(location.hash) ? 'vencido' : undefined
   const sb = createClient(url, clave)
   const ok = <T,>(r: { data: T; error: { message: string; code?: string } | null }): T => { if (r.error) throw new ErrorDatos(traducir(r.error), esRechazo(r.error)); return r.data }
   const conSenal = () => { if (!navigator.onLine) throw new ErrorDatos(traducir({ message: 'Failed to fetch' })) }   // sin esto, Supabase reintenta medio minuto
   return {
     modo: 'supabase',
+    enlaceAbierto,
     async listo() {},
     async sesion() {
       const guardada = (): Sesion | null => JSON.parse(localStorage.getItem(K_SESION) ?? 'null')
@@ -34,11 +37,12 @@ export function crearSupabase(url: string, clave: string): Backend {
       ok(await sb.auth.signInWithPassword({ email, password }) as any)
     },
     async reenviar(email) { ok(await sb.auth.resend({ type: 'signup', email }) as any); return {} },
-    async recuperar(email) { ok(await sb.auth.resetPasswordForEmail(email) as any); return {} },
+    async recuperar(email) { ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname }) as any); return {} },
     async restablecer(email, token, password) {
       ok(await sb.auth.verifyOtp({ email, token, type: 'recovery' }) as any)
       ok(await sb.auth.updateUser({ password }) as any)
     },
+    async cambiarClave(password) { ok(await sb.auth.updateUser({ password }) as any) },
     async salir() { localStorage.removeItem(K_SESION); await sb.auth.signOut() },
     async rpc(fn, args = {}) {
       conSenal()
