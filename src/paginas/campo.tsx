@@ -3,14 +3,15 @@ import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-rou
 import type { Backend } from '../lib/backend'
 import { dia, diaCorto, EMPLEOS, fueraDe, montoMal, VIVIENDAS } from '../lib/formato'
 import { usarSesion } from '../sesion'
-import { Campo, Carga, Datos, Encabezado, Form, Grupo, Monto, Sello, SiNo, usarAviso, usarBorrador, usarDatos, Vacio } from '../ui'
+import { Campo, Carga, Confirmar, Datos, Encabezado, Form, Grupo, Monto, Sello, SiNo, usarAviso, usarBorrador, usarDatos, Vacio } from '../ui'
 
 // Lo cargado en una visita vive en el teléfono y se borra recién cuando la base confirma que lo recibió.
 // COLA: terminado, esperando señal. RECHAZOS: la base lo devolvió, con el motivo; vuelve a ser borrador.
-const COLA = 'slb.visitas.cola', RECHAZOS = 'slb.visitas.rechazos', COPIA = 'slb.visitas.copia', borrador = (id: string) => 'slb.visita.' + id
+// CARGADO: de quién es la visita y quién la cargó, para avisar si después se la asignan a otra dupla.
+const COLA = 'slb.visitas.cola', RECHAZOS = 'slb.visitas.rechazos', COPIA = 'slb.visitas.copia', CARGADO = 'slb.visitas.cargado', borrador = (id: string) => 'slb.visita.' + id
 const leer = (k: string): Record<string, any> => { try { return JSON.parse(localStorage.getItem(k) ?? '{}') } catch { return {} } }
 const poner = (k: string, id: string, v?: unknown) => { const { [id]: _, ...o } = leer(k); localStorage.setItem(k, JSON.stringify(v === undefined ? o : { ...o, [id]: v })) }
-const olvidar = (id: string) => { poner(COLA, id); poner(RECHAZOS, id); localStorage.removeItem(borrador(id)) }
+const olvidar = (id: string) => { poner(COLA, id); poner(RECHAZOS, id); poner(CARGADO, id); localStorage.removeItem(borrador(id)) }
 
 /** Las visitas asignadas; sin señal, la última lista que se bajó. */
 async function traerVisitas(db: Backend) {
@@ -78,11 +79,22 @@ export default function ModuloCampo() {
 }
 
 function Visitas({ lista, enLinea, enviar }: { lista: any[]; enLinea: boolean; enviar: () => void }) {
+  const { perfil } = usarSesion()
+  const [borra, setBorra] = useState<[string, string] | null>(null)
   const cola = leer(COLA), rechazos = leer(RECHAZOS)
+  const ajenas = Object.entries(leer(CARGADO)).filter(([id, c]) => c.de === perfil!.id && !lista.some((x) => x.id === id)).map(([id, c]): [string, string] => [id, c.nombre])
   const pendientes = lista.filter((x) => !x.visited_at), enviadas = lista.filter((x) => x.visited_at)
   return (
     <>
       <Encabezado titulo="Mis visitas" bajada={pendientes.length ? `Tenés ${pendientes.length} ${pendientes.length === 1 ? 'visita asignada' : 'visitas asignadas'}.` : 'No tenés visitas pendientes.'} />
+      {ajenas.map(([id, nombre]) => (
+        <section key={id} className="nota ambar pila" style={{ marginBottom: 16, '--g': '10px' } as any}>
+          <h2>La visita de {nombre} ya no está asignada a vos</h2>
+          <p>Lo que cargaste no se envió y sigue en este teléfono. Si ya hiciste la visita, avisale a la Fundación.</p>
+          <div><button className="boton borde" onClick={() => setBorra([id, nombre])}>Borrar lo cargado</button></div>
+        </section>
+      ))}
+      {borra && <Confirmar titulo={`¿Borrar lo que cargaste de ${borra[1]}?`} boton="Borrar" peligro ok="Se borró de este teléfono." cerrar={() => setBorra(null)} accion={async () => olvidar(borra[0])}><p>No se puede recuperar.</p></Confirmar>}
       {lista.length === 0 && <div className="panel"><Vacio titulo="Sin visitas asignadas">Cuando la Fundación te asigne una, la vas a ver acá.</Vacio></div>}
       <div className="grilla" style={{ '--min': '310px' } as any}>
         {pendientes.map((x) => (
@@ -118,7 +130,7 @@ const RECOMENDACION: [string, string, string][] = [
 ]
 function Relevamiento({ lista, recargar }: { lista: any[]; recargar: () => void }) {
   const { id } = useParams()
-  const { db } = usarSesion()
+  const { db, perfil } = usarSesion()
   const nav = useNavigate()
   const avisar = usarAviso()
   const x = lista.find((v) => v.id === id)
@@ -126,7 +138,8 @@ function Relevamiento({ lista, recargar }: { lista: any[]; recargar: () => void 
     housing: '', rooms: '', household_size: '', dependents: '', income: '', expenses: '', works: null as boolean | null, can_sustain: null as boolean | null,
     observations: '', recommendation: '', opinion: '',
   })
-  const { v } = b, rechazo = leer(RECHAZOS)[id!]
+  const { v } = b, rechazo = leer(RECHAZOS)[id!], empezado = b.hora !== null, nombre = x?.full_name
+  useEffect(() => { if (empezado && nombre) try { poner(CARGADO, id!, { nombre, de: perfil!.id }) } catch { /* almacenamiento lleno */ } }, [empezado, nombre, id, perfil])
   if (!x || x.visited_at) return <Navigate to="/" replace />
   const t = (k: keyof typeof v) => ({ value: v[k] as string, onChange: (ev: { target: { value: string } }) => b.cambiar({ [k]: ev.target.value } as any) })
   const encolar = (motivo = '') => {

@@ -277,6 +277,7 @@ El relevamiento se completa muchas veces sin señal, así que lo cargado se trat
 - **Vive en el teléfono** (`localStorage`) y se borra recién cuando la base confirma que lo recibió.
 - **Un error se clasifica** con `ErrorDatos.rechazo`. Si la base evaluó el pedido y no lo aceptó, el relevamiento vuelve a ser borrador, con el motivo a la vista. Ante cualquier otro problema (sin red, sesión vencida, servicio caído) sigue en espera.
 - **Se reintenta** al volver la conexión, al volver a la aplicación y con «Enviar ahora». Si un intento anterior llegó pero se perdió la respuesta, se reconoce como enviado.
+- **Si la visita pasa a otra dupla,** lo cargado no se envía ni se borra: la pantalla lo avisa y la persona decide. Si se la vuelven a asignar, sale sola.
 - **La aplicación abre sin señal.** `public/sw.js` guarda sus archivos, y el perfil y las visitas asignadas quedan en el teléfono del voluntario hasta que cierra la sesión. Los demás perfiles no guardan datos.
 
 ## 10. Pruebas
@@ -285,7 +286,7 @@ El relevamiento se completa muchas veces sin señal, así que lo cargado se trat
 | --- | --- | --- |
 | `npm test` | 89 pruebas de la base sobre PGlite: reglas del módulo de becados, del módulo de aspirantes y permisos por perfil | 89 de 89 |
 | `npm run e2e` | 15 recorridos en un navegador real: de la postulación a la renovación, pasando por los 8 perfiles | 15 de 15, sin errores de consola |
-| `npm run e2e:senal` | 5 pruebas de las visitas con mala señal, con el servicio de Supabase simulado: red cortada, sesión vencida, rechazo, respuesta perdida y apertura sin conexión | 5 de 5 |
+| `npm run e2e:senal` | 7 pruebas de las visitas con mala señal, con el servicio de Supabase simulado: red cortada, sesión vencida, rechazo, respuesta perdida, visita reasignada y apertura sin conexión | 7 de 7 |
 | `./scripts/supabase-local.sh` | Los 15 recorridos contra un Supabase completo en Docker, con correos en un buzón de prueba | 15 de 15 |
 | `./scripts/pg16.sh` | Carga las migraciones y los datos en un PostgreSQL 16 real | Sin errores |
 | `npm run build` | Tipos de TypeScript y compilación | Sin errores |

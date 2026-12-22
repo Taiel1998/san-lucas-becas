@@ -147,6 +147,7 @@ El **relevamiento** se completa en la casa, desde el celular: vivienda, personas
 - La dupla **no ve los montos que la familia declaró** en la postulación, para no condicionar lo que releva.
 - **Funciona sin conexión.** Lo que se completa se guarda en el teléfono. Si no hay señal al enviar, queda «En espera de conexión» y se envía solo cuando vuelve.
 - **Nada se borra hasta que llega.** Si dice «No se envió», la tarjeta muestra el motivo y con «Revisar y enviar» se corrige sin cargar todo de nuevo.
+- **Si la visita pasó a otra dupla,** aparece un aviso con lo que quedó cargado. Si ya la hicieron, hay que avisarle a la Fundación.
 - **Antes de salir,** conviene abrir la aplicación con señal: así las visitas quedan en el teléfono. Al cerrar la sesión se borran.
 
 ![Relevamiento del hogar](capturas/20-relevamiento.png)

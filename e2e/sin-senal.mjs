@@ -83,6 +83,20 @@ await Promise.all([
     a.s.visitas = a.s.visitas.map((x) => ({ ...x })); a.s.modo = 'anda'; await a.boton('Enviar ahora')
     await a.ve('Se envió el relevamiento que estaba en espera.'); await a.entregada()
   }),
+  prueba('la visita pasó a otra dupla: avisa, no borra nada y, si vuelve, se envía', async (a) => {
+    await a.completar(); await a.ctx.setOffline(true); await a.boton('Enviar a la Fundación'); await a.ve('En espera de conexión')
+    const [suya] = a.s.visitas; a.s.visitas = []; await a.ctx.setOffline(false)
+    await a.ve('La visita de Kevin Prueba ya no está asignada a vos'); assert.equal((await a.guardado()).income, '910.000'); assert.equal(a.s.recibidas.length, 0)
+    await a.boton('Borrar lo cargado'); await a.boton('Cancelar'); assert.equal((await a.guardado()).income, '910.000')
+    a.s.visitas = [suya]; await a.p.reload(); await a.ve('Se envió el relevamiento que estaba en espera.'); await a.entregada()
+    assert.equal(await a.p.getByText('ya no está asignada').count(), 0)
+  }),
+  prueba('la visita pasó a otra dupla con el formulario a medio llenar: se puede borrar', async (a) => {
+    await a.p.getByRole('link', { name: 'Empezar el relevamiento' }).click(); await a.p.getByLabel('Personas que conviven').fill('4')
+    a.s.visitas = []; await a.p.reload(); await a.ve('La visita de Kevin Prueba ya no está asignada a vos')
+    await a.boton('Borrar lo cargado'); await a.boton('Borrar'); await a.ve('Se borró de este teléfono.')
+    assert.equal(await a.p.getByText('ya no está asignada').count(), 0); assert.equal(await a.guardado(), null)
+  }),
   prueba('la aplicación se abre sin señal, con las visitas y el formulario', async (a) => {
     await a.p.evaluate(() => navigator.serviceWorker.ready); await a.p.reload(); await a.ve('Kevin Prueba'); await a.p.waitForTimeout(1000)
     await a.ctx.setOffline(true); await a.p.reload(); await a.ve('Sin conexión.'); await a.ve('Kevin Prueba')
@@ -93,5 +107,5 @@ await Promise.all([
   }),
 ])
 await navegador.close(); servidor.kill()
-console.log(mal ? `\n${mal} de 5 fallaron.` : '\n5 pruebas de señal, sin errores.')
+console.log(mal ? `\n${mal} de 7 fallaron.` : '\n7 pruebas de señal, sin errores.')
 process.exit(mal ? 1 : 0)
