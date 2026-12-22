@@ -1,5 +1,6 @@
 // Importación y exportación de planillas. Las librerías pesadas se cargan solo al usarlas.
 import Papa from 'papaparse'
+import { dia, hoyISO } from './formato'
 
 export type Fila = Record<string, string>
 const limpia = (s: unknown) => String(s ?? '').trim()
@@ -41,7 +42,7 @@ export async function exportar(formato: 'csv' | 'xlsx' | 'pdf', nombre: string, 
   const [{ jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
   const doc = new jsPDF({ orientation: 'landscape' })
   doc.setFontSize(14); doc.text(titulo, 14, 16)
-  doc.setFontSize(9); doc.text('San Lucas Becas, ' + new Date().toLocaleDateString('es-AR'), 14, 22)
+  doc.setFontSize(9); doc.text('San Lucas Becas, ' + dia(hoyISO()), 14, 22)
   autoTable(doc, { head: [columnas], body: datos, startY: 27, styles: { fontSize: 8 }, headStyles: { fillColor: [20, 38, 63] } })
   bajar(doc.output('blob'), nombre + '.pdf')
 }

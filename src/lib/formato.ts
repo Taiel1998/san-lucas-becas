@@ -1,15 +1,16 @@
-const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('es-AR', o)
+// Todo se muestra en hora argentina, aunque el teléfono esté configurado en otra zona.
+const HUSO = 'America/Argentina/Buenos_Aires'
+const f = (o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('es-AR', { timeZone: HUSO, ...o })
 function aFecha(v: string | null | undefined): Date | null {
   if (!v) return null
-  const m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(v)           // fecha sin hora: no se corre por huso
-  const d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : new Date(v)
+  const d = new Date(/^\d{4}-\d\d-\d\d$/.test(v) ? v + 'T12:00:00-03:00' : v)     // fecha sin hora: el mediodía, para que no se corra de día
   return isNaN(+d) ? null : d
 }
 export const dia = (v?: string | null) => { const d = aFecha(v); return d ? f({ day: 'numeric', month: 'long', year: 'numeric' }).format(d) : 'Sin fecha' }
 /** Para tablas: «5 ene», y con el año si no es el actual. */
 export const diaCorto = (v?: string | null) => {
-  const d = aFecha(v)
-  return d ? `${d.getDate()} ${f({ month: 'short' }).format(d).replace('.', '')}${d.getFullYear() === new Date().getFullYear() ? '' : ' ' + d.getFullYear()}` : ''
+  const d = aFecha(v), anio = f({ year: 'numeric' })
+  return d ? `${f({ day: 'numeric' }).format(d)} ${f({ month: 'short' }).format(d).replace('.', '')}${anio.format(d) === anio.format(new Date()) ? '' : ' ' + anio.format(d)}` : ''
 }
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1)
 export const diaHora = (v?: string | null) => { const d = aFecha(v); return d ? mayuscula(f({ weekday: 'long', day: 'numeric', month: 'long' }).format(d)) + ', ' + hora(v) + ' h' : 'Sin fecha' }
@@ -35,9 +36,9 @@ export function cuilValido(t: string) {
   return r !== 10 && +c[10] === r % 11
 }
 export const nota = (n: unknown) => n == null ? 'Sin dato' : Number(n).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 2 })
-export const hoyISO = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
-/** Fecha ISO local dentro de n días. */
-export const enDias = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+/** Fecha ISO, en Argentina, dentro de n días. */
+export const enDias = (n: number) => new Date(Date.now() + n * 864e5).toLocaleDateString('sv-SE', { timeZone: HUSO })
+export const hoyISO = () => enDias(0)
 export const diasHasta = (v: string) => Math.round((+aFecha(v)! - +aFecha(hoyISO())!) / 864e5)
 
 export const ROLES: Record<string, string> = {

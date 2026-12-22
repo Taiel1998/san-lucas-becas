@@ -166,6 +166,13 @@ prueba('Fundación: encuentra a la persona por nombre, aprueba documentos, la ac
 prueba('Voluntariado de campo: completa el relevamiento sin conexión y se envía solo al volver la señal', async (a) => {
   const { p, ve, aviso, grupo, boton, foto } = a
   await a.entrar('campo@demo.test')
+  // un relevamiento que la base no acepta vuelve a ser borrador, con el motivo: no se pierde
+  const kevin = p.locator('article', { hasText: 'Kevin Maldonado' }); await kevin.waitFor()
+  const id = (await kevin.getByRole('link', { name: 'Empezar el relevamiento' }).getAttribute('href')).split('/').pop()
+  await p.evaluate((x) => localStorage.setItem('slb.visitas.cola', JSON.stringify({ [x]: { income: '910.000' } })), id); await p.reload()
+  await aviso('No se pudo enviar la visita de Kevin Maldonado.'); await kevin.getByText('No se envió').waitFor()
+  await kevin.getByRole('link', { name: 'Revisar y enviar' }).click(); assert.equal(await p.getByLabel('Ingresos del hogar por mes').inputValue(), '910.000')
+  await p.getByRole('link', { name: 'Seguir después' }).click()
   await p.locator('article', { hasText: NUEVO.nombre }).getByRole('link', { name: 'Empezar el relevamiento' }).click()
   await ve('Lo que declaró la familia')
   assert.equal(await p.getByText('900.000').count(), 0, 'la dupla no ve los montos declarados')
@@ -193,6 +200,8 @@ prueba('Fundación: cruza lo declarado con la visita, dictamina y deriva al ingr
   await p.locator('tr', { hasText: NUEVO.nombre }).click()
   const d = p.getByRole('dialog')
   await d.getByText('Puntaje sugerido').waitFor(); await foto('22-evaluacion-socioambiental')
+  assert.equal(await d.getByRole('radio', { checked: true }).count(), 0, 'el dictamen no viene elegido')
+  await d.getByRole('button', { name: 'Registrar dictamen' }).click(); await d.getByText('Elegí una opción.').waitFor()
   await d.locator('label', { hasText: /^Becable/ }).click()
   await d.getByLabel('Fundamento').fill('Situación verificada en la visita.')
   await d.getByRole('button', { name: 'Registrar dictamen' }).click(); await aviso('Dictamen registrado.')

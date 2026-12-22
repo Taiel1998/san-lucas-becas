@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { DOCS, e, leerMonto, pesos } from './lib/formato'
+import { DOCS, e, hora as horaDe, leerMonto, pesos } from './lib/formato'
 import { exportar } from './lib/archivos'
 import { FORMATOS, TAMANO_MAX } from './lib/backend'
 import { usarSesion } from './sesion'
@@ -316,7 +316,7 @@ export function usarBorrador<T extends object>(clave: string, inicial: T) {
     const n = { ...v, ...p }
     setV(n)
     try { localStorage.setItem(clave, JSON.stringify(n)) } catch { /* almacenamiento lleno: sigue en memoria */ }
-    setHora(new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }))
+    setHora(horaDe(new Date().toISOString()))
   }
   const limpiar = () => { localStorage.removeItem(clave); setHora(null) }
   return { v, cambiar, limpiar, hora }

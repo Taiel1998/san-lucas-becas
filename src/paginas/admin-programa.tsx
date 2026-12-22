@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CAMBIOS, CANALES, diaCorto, diasHasta, DOCS, ESTADOS, fechaHora, hoyISO, INTERVENCIONES, MOTIVO_CORTO, pesos, REGLAS, ROLES, TABLAS } from '../lib/formato'
+import { CAMBIOS, CANALES, dia, diaCorto, diasHasta, DOCS, ESTADOS, fechaHora, hora, hoyISO, INTERVENCIONES, MOTIVO_CORTO, pesos, REGLAS, ROLES, TABLAS } from '../lib/formato'
 import { usarSesion } from '../sesion'
 import { Campo, Carga, Dialogo, Encabezado, Exportar, Sello, SiNo, Tabla, usarAccion, usarDatos, Vacio } from '../ui'
 
@@ -368,7 +368,7 @@ export function Auditoria() {
         <>
           <Encabezado titulo="Auditoría" bajada="Últimos 400 movimientos. No se puede editar ni borrar.">
             <Exportar nombre="auditoria" titulo="Auditoría" columnas={['Fecha', 'Quién', 'Perfil', 'Qué', 'Acción', 'Detalle']}
-              filas={() => filas.map((x) => [new Date(x.created_at).toLocaleString('es-AR'), x.actor, ROLES[x.actor_role] ?? 'Sistema', TABLAS[x.entity] ?? x.entity, ACCION[x.action], cambios(x).map((c) => `${DATOS[c[0]]}: ${frase(x, c)}`).join('; ')])} />
+              filas={() => filas.map((x) => [dia(x.created_at) + ', ' + hora(x.created_at), x.actor, ROLES[x.actor_role] ?? 'Sistema', TABLAS[x.entity] ?? x.entity, ACCION[x.action], cambios(x).map((c) => `${DATOS[c[0]]}: ${frase(x, c)}`).join('; ')])} />
           </Encabezado>
           <div className="filtros"><Campo etiqueta="Mostrar">{(p) => <select {...p} value={ent} onChange={(ev) => { setEnt(ev.target.value); setVer(50) }}><option value="">Todo</option>{entidades.map((k) => <option key={k} value={k}>{TABLAS[k] ?? k}</option>)}</select>}</Campo></div>
           <div className="panel liso">

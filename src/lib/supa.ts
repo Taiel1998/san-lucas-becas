@@ -1,20 +1,27 @@
-import { createClient } from '@supabase/supabase-js'
-import { ErrorDatos, type Backend, type Consulta } from './backend'
+import { createClient, isAuthRetryableFetchError } from '@supabase/supabase-js'
+import { ErrorDatos, esRechazo, type Backend, type Consulta, type Sesion } from './backend'
 import { traducir } from './errores-supabase'
 
 // Supabase devuelve hasta 1000 filas por pedido y corta las consultas a los 8 segundos:
 // los listados largos se piden por páginas y las planillas se cargan por tandas.
 const PAGINA = 1000, TANDA = 100
+const K_SESION = 'slb.sesion'   // quién entró por última vez en este dispositivo: permite abrir la aplicación sin señal
 
 export function crearSupabase(url: string, clave: string): Backend {
   const sb = createClient(url, clave)
-  const ok = <T,>(r: { data: T; error: { message: string; code?: string } | null }): T => { if (r.error) throw new ErrorDatos(traducir(r.error)); return r.data }
+  const ok = <T,>(r: { data: T; error: { message: string; code?: string } | null }): T => { if (r.error) throw new ErrorDatos(traducir(r.error), esRechazo(r.error)); return r.data }
+  const conSenal = () => { if (!navigator.onLine) throw new ErrorDatos(traducir({ message: 'Failed to fetch' })) }   // sin esto, Supabase reintenta medio minuto
   return {
     modo: 'supabase',
     async listo() {},
     async sesion() {
-      const u = (await sb.auth.getSession()).data.session?.user
-      return u ? { userId: u.id, email: u.email!, verificado: !!u.email_confirmed_at } : null
+      const guardada = (): Sesion | null => JSON.parse(localStorage.getItem(K_SESION) ?? 'null')
+      if (!navigator.onLine) return guardada()
+      const { data, error } = await sb.auth.getSession(), u = data.session?.user
+      if (!u) return error && isAuthRetryableFetchError(error) ? guardada() : null
+      const s = { userId: u.id, email: u.email!, verificado: !!u.email_confirmed_at }
+      localStorage.setItem(K_SESION, JSON.stringify(s))
+      return s
     },
     async registrar(email, password, nombre) {
       const u = ok(await sb.auth.signUp({ email, password, options: { data: { full_name: nombre }, emailRedirectTo: location.origin + location.pathname } }) as any) as any
@@ -32,8 +39,9 @@ export function crearSupabase(url: string, clave: string): Backend {
       ok(await sb.auth.verifyOtp({ email, token, type: 'recovery' }) as any)
       ok(await sb.auth.updateUser({ password }) as any)
     },
-    async salir() { await sb.auth.signOut() },
+    async salir() { localStorage.removeItem(K_SESION); await sb.auth.signOut() },
     async rpc(fn, args = {}) {
+      conSenal()
       const filas = args.p_rows
       if (!Array.isArray(filas) || filas.length <= TANDA) return ok(await sb.rpc(fn, args))
       const res: any[] = []
@@ -44,6 +52,7 @@ export function crearSupabase(url: string, clave: string): Backend {
       return res as any
     },
     async listar(tabla, q: Consulta = {}) {
+      conSenal()
       const res: any[] = []
       for (;;) {
         let c: any = sb.from(tabla).select(q.columnas ?? '*')

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ALERTAS, CAMBIOS, CANALES, dia, diaCorto, diaHora, e, enDias, fechaHora, hoyISO, EMPLEOS, INTERVENCIONES, leerMonto, MOTIVOS, NACIONALIDADES, nota, pesos, REGLAS, ROLES, SECUNDARIO, VIVIENDAS } from '../lib/formato'
 import { usarSesion } from '../sesion'
-import { Campo, Carga, Confirmar, Datos, Dialogo, Documentos, Encabezado, Medidor, Pestanas, Riesgo, Sello, Tabla, usarAccion, usarDatos, Vacio } from '../ui'
+import { Campo, Carga, Confirmar, Datos, Dialogo, Documentos, Encabezado, Form, Grupo, Medidor, Pestanas, Riesgo, Sello, Tabla, usarAccion, usarDatos, Vacio } from '../ui'
 import { FORMATOS, TAMANO_MAX } from '../lib/backend'
 import { cartaExcepcion } from '../lib/carta'
 
@@ -281,7 +281,7 @@ export function EvaluacionSocio({ a, recargar }: { a: any; recargar: () => void 
   const { db } = usarSesion()
   const { hacer, ocupado } = usarAccion()
   const s = a.socio, dec = a.initial_socio_json ?? {}, nos = s.nosis_summary_json, vis = s.field_visit_json
-  const [f, setF] = useState({ veredicto: (s.final_verdict ?? s.suggested_verdict ?? '') as string, notas: '' })
+  const [f, setF] = useState({ veredicto: '', notas: '' })
   const desvio = (campo: string, fuente: string) => (s.discrepancies_json ?? []).find((x: any) => x.field === campo && x.source === fuente)
   const celda = (campo: string, fuente: string, v: unknown, fmt: (x: unknown) => string) => {
     const x = desvio(campo, fuente)
@@ -335,15 +335,16 @@ export function EvaluacionSocio({ a, recargar }: { a: any; recargar: () => void 
         )}
         {s.final_verdict && <div className="nota"><b>Dictamen: {e(s.final_verdict).toLowerCase()}.</b> {s.verdict_notes} <span className="tenue">{s.dictamino}, {dia(s.verdict_at)}.</span></div>}
         {dictaminable && (
-          <form className="pila" onSubmit={(ev) => { ev.preventDefault(); hacer(async () => { await db.rpc('dictaminar', { p_app: a.id, p_verdict: f.veredicto, p_notes: f.notas }); recargar() }, 'Dictamen registrado.') }}>
+          <Form ok="Dictamen registrado." enviar={async () => { await db.rpc('dictaminar', { p_app: a.id, p_verdict: f.veredicto, p_notes: f.notas }); recargar() }}
+            revisar={() => ({ notas: f.veredicto && f.veredicto !== s.suggested_verdict && f.notas.trim().length < 5 ? 'Contá por qué difiere del sugerido.' : '' })}>{(ocupado) => <>
             <h3>{s.final_verdict ? 'Revisar el dictamen' : 'Emitir dictamen'}</h3>
-            <fieldset className="campo"><legend className="sr">Dictamen</legend>
+            <Grupo etiqueta="¿Qué decide la Fundación?" n="ver">
               <div className="opciones">{['BECABLE', 'EN_DUDA', 'NO_BECABLE'].map((k) => (
                 <label key={k} className="opcion"><input type="radio" name="ver" required checked={f.veredicto === k} onChange={() => setF({ ...f, veredicto: k })} />{e(k)}{k === s.suggested_verdict && <span className="tenue chico"> (sugerido)</span>}</label>))}</div>
-            </fieldset>
-            <Campo etiqueta="Fundamento" ayuda={f.veredicto && f.veredicto !== s.suggested_verdict ? 'Obligatorio: el dictamen difiere del sugerido.' : 'Opcional si coincide con el sugerido.'}>{(q) => <textarea {...q} value={f.notas} onChange={(ev) => setF({ ...f, notas: ev.target.value })} />}</Campo>
+            </Grupo>
+            <Campo etiqueta="Fundamento" n="notas" ayuda={f.veredicto && f.veredicto !== s.suggested_verdict ? 'Obligatorio: el dictamen difiere del sugerido.' : 'Opcional si coincide con el sugerido.'}>{(q) => <textarea {...q} value={f.notas} onChange={(ev) => setF({ ...f, notas: ev.target.value })} />}</Campo>
             <button className="boton" disabled={ocupado}>Registrar dictamen</button>
-          </form>
+          </>}</Form>
         )}
         {a.status === 'DICTAMEN_BECABLE' && (
           <div className="pila" style={{ '--g': '8px' } as any}>

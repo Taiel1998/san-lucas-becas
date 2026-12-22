@@ -39,6 +39,7 @@ La plataforma usa la identidad de la Fundación Pastoral Universitaria San Lucas
 - **Una acción masiva o definitiva se confirma** con `Confirmar`, que dice a cuántas personas alcanza y qué pasa después.
 - **Tablas.** Hasta 860 px de ancho cada fila se muestra como una ficha. Las columnas marcadas `pc` solo aparecen en pantallas más anchas.
 - **Menú.** Barra inferior hasta 959 px, columna de íconos hasta 1239 px y menú completo desde ahí.
+- **Fechas y horas** en hora argentina, aunque el dispositivo esté en otra zona. Están centralizadas en `formato.ts`.
 
 ## 3. Tecnología
 
@@ -269,13 +270,23 @@ Las programa `0007` y corren solo en Supabase. En la demo se disparan desde los 
 
 Las personas, escuelas y montos de `seed_demo.sql` son ficticios. Las universidades son las que la Fundación nombró en el kickoff.
 
-## 9. Pruebas
+## 9. Visitas sin conexión
+
+El relevamiento se completa muchas veces sin señal, así que lo cargado se trata como el único ejemplar.
+
+- **Vive en el teléfono** (`localStorage`) y se borra recién cuando la base confirma que lo recibió.
+- **Un error se clasifica** con `ErrorDatos.rechazo`. Si la base evaluó el pedido y no lo aceptó, el relevamiento vuelve a ser borrador, con el motivo a la vista. Ante cualquier otro problema (sin red, sesión vencida, servicio caído) sigue en espera.
+- **Se reintenta** al volver la conexión, al volver a la aplicación y con «Enviar ahora». Si un intento anterior llegó pero se perdió la respuesta, se reconoce como enviado.
+- **La aplicación abre sin señal.** `public/sw.js` guarda sus archivos, y el perfil y las visitas asignadas quedan en el teléfono del voluntario hasta que cierra la sesión. Los demás perfiles no guardan datos.
+
+## 10. Pruebas
 
 | Comando | Qué prueba | Resultado al 22/12/2026 |
 | --- | --- | --- |
 | `npm test` | 89 pruebas de la base sobre PGlite: reglas del módulo de becados, del módulo de aspirantes y permisos por perfil | 89 de 89 |
 | `npm run e2e` | 15 recorridos en un navegador real: de la postulación a la renovación, pasando por los 8 perfiles | 15 de 15, sin errores de consola |
-| `./scripts/supabase-local.sh` | Los 15 recorridos contra un Supabase completo en Docker, con correos en un buzón de prueba | 15 de 15, con las migraciones hasta la `0007` |
+| `npm run e2e:senal` | 5 pruebas de las visitas con mala señal, con el servicio de Supabase simulado: red cortada, sesión vencida, rechazo, respuesta perdida y apertura sin conexión | 5 de 5 |
+| `./scripts/supabase-local.sh` | Los 15 recorridos contra un Supabase completo en Docker, con correos en un buzón de prueba | 15 de 15 |
 | `./scripts/pg16.sh` | Carga las migraciones y los datos en un PostgreSQL 16 real | Sin errores |
 | `npm run build` | Tipos de TypeScript y compilación | Sin errores |
 
@@ -283,11 +294,11 @@ Las pruebas de permisos ejecutan como cada perfil y verifican qué no puede ver 
 
 Los recorridos 1 a 7 y el 12 dependen uno de otro, porque siguen a la misma persona de punta a punta. El resto se puede correr suelto, por ejemplo `SOLO=8,9 npm run e2e`. Con `CAPTURAS=docs/capturas npm run e2e` se regeneran las capturas del manual de usuario.
 
-## 10. Límites conocidos
+## 11. Límites conocidos
 
 **Sin probar**
 
-- Cada perfil en el sitio publicado. La base ya está cargada en Supabase, pero los recorridos se corrieron contra una copia local.
+- Cada perfil en el sitio publicado. El sitio y la base ya están en línea, pero los recorridos se corrieron contra una copia local de Supabase.
 - El envío de correos desde una cuenta propia. Los códigos llegaron a un buzón de prueba. Los demás avisos son internos, en la campana.
 - El lector de QR con la cámara de un celular real. La acreditación por código corto sí está probada.
 - La ejecución de las tareas programadas en su horario.
@@ -309,7 +320,7 @@ Umbrales, pesos de la matriz, cupos, carreras con beca, reglas por universidad y
 
 Los datos viven en un solo navegador. No sirve para que varias personas trabajen a la vez: para eso hace falta Supabase.
 
-## 11. Cómo seguir
+## 12. Cómo seguir
 
 - **Cambiar la base:** siempre en una migración nueva, con el número siguiente. Las que ya están aplicadas en Supabase no se editan. Después hay que sumarla en `local.ts`, `tests/base.ts` y `scripts/pg16.sh`, y subir `VERSION`.
 - **Agregar una función:** con su `revoke` y su `grant` en la misma migración, porque la lista de permisos de `0005` no la alcanza.

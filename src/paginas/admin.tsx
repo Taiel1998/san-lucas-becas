@@ -67,7 +67,7 @@ function Tablero() {
             <Exportar nombre="retencion" titulo="Retención de becados" columnas={['Dimensión', 'Grupo', 'Becados', 'Continúan', 'Retención %', 'En regla', 'Seguimiento preventivo', 'Alerta crítica']}
               filas={() => ret.map((x) => [x.dim, x.clave, x.total, x.continuan, x.pct, x.verde, x.amarillo, x.rojo])} />
           </Encabezado>
-          <div className="grilla kpis" style={{ '--min': '190px', marginBottom: 20 } as any}>
+          <div className="grilla kpis" style={{ '--min': '170px', marginBottom: 20 } as any}>
             <Kpi icono="becados" tono="indigo" valor={suma('verde') + suma('amarillo') + suma('rojo')} texto="becados cursando hoy" />
             <Kpi icono="tendencia" valor={Math.round((100 * suma('continuan')) / (suma('total') || 1)) + ' %'} texto="retención general" />
             <Kpi icono="alertas" tono="rojo" valor={criticas} texto="alertas críticas abiertas" a="/alertas" rojo={criticas > 0} />

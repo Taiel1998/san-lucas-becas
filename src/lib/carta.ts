@@ -1,10 +1,11 @@
 import { bajar } from './archivos'
+import { dia, hoyISO } from './formato'
 
 /** Carta de excepción académica en PDF, lista para firmar y presentar en la universidad. */
 export async function cartaExcepcion(x: { full_name: string; dni: string; university_name: string; career_name: string; study_year: number; year: number; exception_reason: string; notes: string }) {
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF()
-  const hoy = new Date().toLocaleDateString('es-AR', { day: 'numeric', month: 'long', year: 'numeric' })
+  const hoy = dia(hoyISO())
   doc.setFont('helvetica', 'bold'); doc.setFontSize(13); doc.text('Fundación Pastoral Universitaria San Lucas', 20, 24)
   doc.setFont('helvetica', 'normal'); doc.setFontSize(11); doc.text('Buenos Aires, ' + hoy, 190, 36, { align: 'right' })
   doc.text(['A las autoridades de', x.university_name], 20, 50)

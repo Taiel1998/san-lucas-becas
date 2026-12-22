@@ -133,7 +133,7 @@ export function Charlas() {
             <Dialogo titulo="Nueva charla" cerrar={() => setNueva(null)}>
               <form className="pila" onSubmit={(ev) => {
                 ev.preventDefault()
-                hacer(async () => { await db.insertar('info_sessions', { convocation_id: nueva.conv, starts_at: new Date(nueva.cuando).toISOString(), place: nueva.lugar.trim(), capacity: Number(nueva.cupo) }); setNueva(null); r.recargar() }, 'Charla creada.')
+                hacer(async () => { await db.insertar('info_sessions', { convocation_id: nueva.conv, starts_at: new Date(nueva.cuando + ':00-03:00').toISOString(), place: nueva.lugar.trim(), capacity: Number(nueva.cupo) }); setNueva(null); r.recargar() }, 'Charla creada.')
               }}>
                 <Campo etiqueta="Convocatoria">{(p) => <select {...p} required value={nueva.conv} onChange={(ev) => setNueva({ ...nueva, conv: ev.target.value })}>{(conv.datos ?? []).map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>}</Campo>
                 <Campo etiqueta="Día y hora">{(p) => <input {...p} type="datetime-local" required min={hoyISO() + 'T00:00'} value={nueva.cuando} onChange={(ev) => setNueva({ ...nueva, cuando: ev.target.value })} />}</Campo>
@@ -309,8 +309,7 @@ export function Aliados() {
               { t: 'Referidos', v: (x) => x.referidos, num: true }, { t: 'Pre-aprobados', pc: true, v: (x) => x.preaprobados, num: true },
               { t: 'Fueron a la charla', pc: true, v: (x) => x.asistieron, num: true }, { t: 'Becados', v: (x) => x.becados, num: true },
               { t: 'Años anteriores', pc: true, v: (x) => { const h = Object.entries(x.historical_yield ?? {}).sort().reverse() as [string, any][]; return h.length ? <span className="mini">{h.slice(0, 2).map(([a, v]) => `${a}: ${v.becados} de ${v.referidos}`).join(', ')}</span> : <span className="mini tenue">Sin historial</span> } },
-              { t: 'Próxima visita', v: (x) => proxima(x) ? diaCorto(proxima(x)) : <span className="tenue">Sin fecha</span> },
-              { t: 'Recordatorio anual', v: (x) => x.reminder_sent_at ? <span className="chico">Enviado el {diaCorto(x.reminder_sent_at)}</span> : <Sello k="EN_REVISION">Pendiente</Sello> },
+              { t: 'Agenda', v: (x) => <>{proxima(x) ? 'Visita el ' + diaCorto(proxima(x)) : <span className="tenue">Sin visita</span>}<br /><span className="mini tenue">{x.reminder_sent_at ? 'Recordatorio enviado el ' + diaCorto(x.reminder_sent_at) : 'Recordatorio pendiente'}</span></> },
             ]} />
           </div>
           {recuerda && <Confirmar titulo="Recordatorio anual" boton={`Avisar a ${sinAviso} ${sinAviso === 1 ? 'aliado' : 'aliados'}`} ok="Recordatorio anual enviado." cerrar={() => setRecuerda(false)}

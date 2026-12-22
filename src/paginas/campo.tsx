@@ -1,49 +1,75 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom'
 import type { Backend } from '../lib/backend'
 import { dia, diaCorto, EMPLEOS, fueraDe, montoMal, VIVIENDAS } from '../lib/formato'
 import { usarSesion } from '../sesion'
 import { Campo, Carga, Datos, Encabezado, Form, Grupo, Monto, Sello, SiNo, usarAviso, usarBorrador, usarDatos, Vacio } from '../ui'
 
-// Relevamientos terminados sin señal: quedan en el teléfono y se envían al recuperar conexión.
-const COLA = 'slb.visitas.cola'
-const leerCola = (): Record<string, object> => { try { return JSON.parse(localStorage.getItem(COLA) ?? '{}') } catch { return {} } }
-const sinRed = (m: string) => /failed to fetch|networkerror|network request|load failed/i.test(m)
-async function vaciarCola(db: Backend) {
-  const cola = leerCola()
-  let enviados = 0
-  for (const [id, p] of Object.entries(cola)) {
-    try { await db.rpc('enviar_visita', { p_app: id, p }); enviados++ }
-    catch (err: any) { if (sinRed(err.message ?? '')) continue }   // otro error (ya enviada, reasignada): no tiene sentido reintentar
-    delete cola[id]; localStorage.removeItem('slb.visita.' + id)
+// Lo cargado en una visita vive en el teléfono y se borra recién cuando la base confirma que lo recibió.
+// COLA: terminado, esperando señal. RECHAZOS: la base lo devolvió, con el motivo; vuelve a ser borrador.
+const COLA = 'slb.visitas.cola', RECHAZOS = 'slb.visitas.rechazos', COPIA = 'slb.visitas.copia', borrador = (id: string) => 'slb.visita.' + id
+const leer = (k: string): Record<string, any> => { try { return JSON.parse(localStorage.getItem(k) ?? '{}') } catch { return {} } }
+const poner = (k: string, id: string, v?: unknown) => { const { [id]: _, ...o } = leer(k); localStorage.setItem(k, JSON.stringify(v === undefined ? o : { ...o, [id]: v })) }
+const olvidar = (id: string) => { poner(COLA, id); poner(RECHAZOS, id); localStorage.removeItem(borrador(id)) }
+
+/** Las visitas asignadas; sin señal, la última lista que se bajó. */
+async function traerVisitas(db: Backend) {
+  try {
+    const lista = await db.rpc<any[]>('visitas_asignadas')
+    localStorage.setItem(COPIA, JSON.stringify(lista.filter((x) => !x.visited_at)))
+    return lista
+  } catch (err: any) {
+    const copia = localStorage.getItem(COPIA)
+    if (err.rechazo || !copia) throw err
+    return JSON.parse(copia) as any[]
   }
-  localStorage.setItem(COLA, JSON.stringify(cola))
-  return enviados
 }
 
 export default function ModuloCampo() {
   const { db } = usarSesion()
   const avisar = usarAviso()
-  const r = usarDatos(() => db.rpc<any[]>('visitas_asignadas'))
+  const r = usarDatos(() => traerVisitas(db))
   const [enLinea, setEnLinea] = useState(navigator.onLine)
+  const enviando = useRef(false)
+  const { datos: lista, recargar } = r
   const sincronizar = useCallback(async () => {
-    if (!navigator.onLine || !Object.keys(leerCola()).length) return
-    const n = await vaciarCola(db)
-    if (n) { avisar(n === 1 ? 'Se envió el relevamiento que estaba en espera.' : `Se enviaron ${n} relevamientos que estaban en espera.`); r.recargar() }
-  }, [db]) // eslint-disable-line
+    if (!lista || enviando.current || !navigator.onLine) return
+    enviando.current = true
+    let enviados = 0, cambios = false
+    try {
+      for (const x of lista) {
+        const p = leer(COLA)[x.id]
+        if (x.visited_at) { if (p) avisar(`El relevamiento de ${x.full_name} ya estaba enviado.`); olvidar(x.id); continue }
+        if (!p) continue
+        try { await db.rpc('enviar_visita', { p_app: x.id, p }); olvidar(x.id); enviados++; cambios = true }
+        catch (err: any) {
+          if (!err.rechazo) { if (!/conexión/.test(err.message)) avisar(err.message, true); break }   // sigue en espera
+          // pudo haber llegado en un intento anterior que se cortó antes de la respuesta
+          const ya = (await db.rpc<any[]>('visitas_asignadas').catch(() => [])).find((v) => v.id === x.id)?.visited_at
+          cambios = true
+          if (ya) { olvidar(x.id); enviados++; continue }
+          localStorage.setItem(borrador(x.id), JSON.stringify(p)); poner(RECHAZOS, x.id, err.message); poner(COLA, x.id)
+          avisar(`No se pudo enviar la visita de ${x.full_name}. Revisala.`, true)
+        }
+      }
+    } finally { enviando.current = false }
+    if (enviados) avisar(enviados === 1 ? 'Se envió el relevamiento que estaba en espera.' : `Se enviaron ${enviados} relevamientos que estaban en espera.`)
+    if (cambios) recargar()
+  }, [db, lista, recargar, avisar])
+  useEffect(() => { sincronizar() }, [sincronizar])
   useEffect(() => {
-    const cambio = () => { setEnLinea(navigator.onLine); sincronizar() }
-    window.addEventListener('online', cambio); window.addEventListener('offline', cambio)
-    sincronizar()
-    return () => { window.removeEventListener('online', cambio); window.removeEventListener('offline', cambio) }
-  }, [sincronizar])
+    const cambio = () => { setEnLinea(navigator.onLine); if (navigator.onLine) recargar() }          // la lista nueva dispara el envío
+    const vuelve = () => { if (document.visibilityState === 'visible' && Object.keys(leer(COLA)).length) sincronizar() }
+    window.addEventListener('online', cambio); window.addEventListener('offline', cambio); document.addEventListener('visibilitychange', vuelve)
+    return () => { window.removeEventListener('online', cambio); window.removeEventListener('offline', cambio); document.removeEventListener('visibilitychange', vuelve) }
+  }, [recargar, sincronizar])
   return (
     <>
       {!enLinea && <p className="nota ambar" style={{ marginBottom: 16 }}>Sin conexión. Completá el relevamiento igual: se envía solo cuando vuelva la señal.</p>}
       <Carga r={r}>{(lista) => (
         <Routes>
-          <Route path="/" element={<Visitas lista={lista} />} />
-          <Route path="/visita/:id" element={<Relevamiento lista={lista} recargar={r.recargar} />} />
+          <Route path="/" element={<Visitas lista={lista} enLinea={enLinea} enviar={sincronizar} />} />
+          <Route path="/visita/:id" element={<Relevamiento lista={lista} recargar={recargar} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       )}</Carga>
@@ -51,8 +77,8 @@ export default function ModuloCampo() {
   )
 }
 
-function Visitas({ lista }: { lista: any[] }) {
-  const cola = leerCola()
+function Visitas({ lista, enLinea, enviar }: { lista: any[]; enLinea: boolean; enviar: () => void }) {
+  const cola = leer(COLA), rechazos = leer(RECHAZOS)
   const pendientes = lista.filter((x) => !x.visited_at), enviadas = lista.filter((x) => x.visited_at)
   return (
     <>
@@ -61,12 +87,14 @@ function Visitas({ lista }: { lista: any[] }) {
       <div className="grilla" style={{ '--min': '310px' } as any}>
         {pendientes.map((x) => (
           <article key={x.id} className="panel tarjeta">
-            <div className="fila entre"><h2>{x.full_name}</h2>{cola[x.id] ? <Sello k="EN_REVISION">En espera de conexión</Sello> : <Sello k="PRE_APROBADO">Pendiente</Sello>}</div>
-            <Datos pares={[['Fecha', x.scheduled_for ? dia(x.scheduled_for) : 'A coordinar'], ['Dirección', <a key="d" href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${x.address}, ${x.locality}, Argentina`)} target="_blank" rel="noreferrer">{x.address}</a>], ['Localidad', x.locality], ['Zona', x.zone], ['Dupla', x.partner ?? 'Sin asignar'],
+            <div className="fila entre"><h2>{x.full_name}</h2>{cola[x.id] ? <Sello k="EN_REVISION">{enLinea ? 'En espera de envío' : 'En espera de conexión'}</Sello> : rechazos[x.id] ? <Sello k="ROJO">No se envió</Sello> : <Sello k="PRE_APROBADO">Pendiente</Sello>}</div>
+            {!cola[x.id] && rechazos[x.id] && <p className="nota rojo">{rechazos[x.id]} Lo que cargaste sigue guardado.</p>}
+            <Datos pares={[['Fecha', x.scheduled_for ? dia(x.scheduled_for) : 'A coordinar'], ['Dirección', x.address], ['Localidad', x.locality], ['Zona', x.zone], ['Dupla', x.partner ?? 'Sin asignar'],
               ['Personas en el hogar', x.household_size], ['Escuela', x.school]]} />
-            {!cola[x.id] && (
+            {cola[x.id] ? enLinea && <div className="fila"><button className="boton" onClick={enviar}>Enviar ahora</button></div> : (
               <div className="fila">
-                <Link className="boton agua" to={'/visita/' + x.id}>Empezar el relevamiento</Link>
+                <Link className="boton agua" to={'/visita/' + x.id}>{rechazos[x.id] ? 'Revisar y enviar' : localStorage.getItem(borrador(x.id)) ? 'Seguir el relevamiento' : 'Empezar el relevamiento'}</Link>
+                <a className="boton borde" href={'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(`${x.address}, ${x.locality}, Argentina`)} target="_blank" rel="noreferrer">Cómo llegar</a>
                 {x.phone && <a className="boton borde" href={'tel:' + x.phone.replace(/[^\d+]/g, '')}>Llamar</a>}
               </div>
             )}
@@ -94,29 +122,30 @@ function Relevamiento({ lista, recargar }: { lista: any[]; recargar: () => void 
   const nav = useNavigate()
   const avisar = usarAviso()
   const x = lista.find((v) => v.id === id)
-  const b = usarBorrador('slb.visita.' + id, {
+  const b = usarBorrador(borrador(id!), {
     housing: '', rooms: '', household_size: '', dependents: '', income: '', expenses: '', works: null as boolean | null, can_sustain: null as boolean | null,
     observations: '', recommendation: '', opinion: '',
   })
-  const { v } = b
+  const { v } = b, rechazo = leer(RECHAZOS)[id!]
   if (!x || x.visited_at) return <Navigate to="/" replace />
   const t = (k: keyof typeof v) => ({ value: v[k] as string, onChange: (ev: { target: { value: string } }) => b.cambiar({ [k]: ev.target.value } as any) })
-  const encolar = () => {
-    localStorage.setItem(COLA, JSON.stringify({ ...leerCola(), [x.id]: v }))
-    avisar('Sin conexión. Quedó guardado y se envía solo cuando vuelva la señal.')
+  const encolar = (motivo = '') => {
+    poner(COLA, x.id, v); poner(RECHAZOS, x.id)
+    avisar(!motivo || /conexión/.test(motivo) ? 'Sin conexión. Quedó guardado y se envía solo cuando vuelva la señal.' : `${motivo} El relevamiento quedó guardado en este teléfono.`)
     nav('/')
   }
   const enviar = async () => {
     if (!navigator.onLine) return encolar()
-    try { await db.rpc('enviar_visita', { p_app: x.id, p: v }); b.limpiar(); avisar('Relevamiento enviado a la Fundación.'); recargar(); nav('/') }
-    catch (err: any) { if (sinRed(err.message ?? '')) encolar(); else throw err }
+    try { await db.rpc('enviar_visita', { p_app: x.id, p: v }) }
+    catch (err: any) { if (err.rechazo) throw err; return encolar(err.message) }
+    olvidar(x.id); avisar('Relevamiento enviado a la Fundación.'); recargar(); nav('/')
   }
   return (
     <>
       <Encabezado titulo={x.full_name} bajada={<>{x.address}, {x.locality}.{x.partner && <> Dupla: vos y {x.partner}.</>}</>} />
       <Form style={{ maxWidth: 680 }} enviar={enviar}
         revisar={() => ({ household_size: fueraDe(v.household_size, 1, 30), income: montoMal(v.income), expenses: montoMal(v.expenses), opinion: v.opinion.trim().length < 10 ? 'Contalo en una o dos oraciones.' : '' })}>{(ocupado) => <>
-        <p className="mini tenue">Se guarda en este teléfono mientras escribís.</p>
+        {rechazo ? <p className="nota rojo">No se pudo enviar. {rechazo}</p> : <p className="mini tenue">Se guarda en este teléfono mientras escribís.</p>}
         <section className="panel pila">
           <h2>Lo que declaró la familia</h2>
           <Datos pares={[['Personas en el hogar', x.household_size], ['Trabajo principal', EMPLEOS[x.employment] ?? x.employment],

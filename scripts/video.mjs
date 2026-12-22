@@ -136,7 +136,7 @@ for (let i = 0; i < celular.escenas.length; i++) await clip(celular, i)
 for (let i = 1; i < escritorio.escenas.length; i++) await clip(escritorio, i)
 await placa('cierre', 6.5, `<div class="placa" style="padding-top:64px"><small>Dónde estamos</small><div class="cols" style="gap:22px">
   <div><h2>Funciona hoy</h2><ul><li>Seguimiento de becados, alertas y renovaciones</li><li>Convocatoria completa, de la inscripción al ingreso</li><li>Legajo único por persona</li><li>8 perfiles con permisos en la base de datos</li><li>89 pruebas de la base y 15 recorridos completos</li></ul></div>
-  <div class="a"><h2>En desarrollo</h2><ul><li>Publicación del sitio: la base ya está en Supabase</li><li>Envío real de correos y recordatorios</li><li>Ajuste de umbrales, cupos y carreras con los datos de la Fundación</li></ul></div>
+  <div class="a"><h2>En desarrollo</h2><ul><li>Sitio en línea con Supabase, en pruebas internas</li><li>Envío real de correos y recordatorios</li><li>Ajuste de umbrales, cupos y carreras con los datos de la Fundación</li></ul></div>
   <div class="p"><h2>Próximos pasos</h2><ul><li>Cargar las planillas históricas reales</li><li>Prueba con usuarios de cada perfil</li><li>Capacitación y manuales finales</li><li>Demo del 5 de febrero</li></ul></div></div>
   <div class="pie">${marca}<span>San Lucas Becas. Equipo 1, Impulso.</span></div></div>`)
 await navegador.close()

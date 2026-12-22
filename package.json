@@ -10,8 +10,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "e2e": "node e2e/flujos.mjs",
+    "e2e:senal": "node e2e/sin-senal.mjs",
     "documentos": "node scripts/documentos.mjs",
-    "verificar": "npm run typecheck && npm test && npm run build && npm run e2e"
+    "verificar": "npm run typecheck && npm test && npm run build && npm run e2e && npm run e2e:senal"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",

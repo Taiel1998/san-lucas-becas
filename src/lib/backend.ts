@@ -34,8 +34,15 @@ export interface Backend {
   reiniciarDemo?(): Promise<void>
 }
 
-/** Errores con el mensaje que escribió la base, listo para mostrar. */
-export class ErrorDatos extends Error {}
+/** Errores con el mensaje que escribió la base, listo para mostrar. `rechazo` dice que la base evaluó
+ *  el pedido y no lo aceptó: repetirlo no sirve. Sin señal, con la sesión vencida o con el servicio
+ *  caído es false, porque el mismo pedido puede salir bien más tarde. */
+export class ErrorDatos extends Error {
+  rechazo: boolean
+  constructor(mensaje: string, rechazo = false) { super(mensaje); this.rechazo = rechazo }
+}
+export const esRechazo = (e: { code?: string; message: string }) =>
+  /^(P0001|2[23]\w{3})$/.test(e.code ?? '') || (e.code === '42501' && !/permission denied|row-level/i.test(e.message))
 
 export const FORMATOS = ['application/pdf', 'image/jpeg', 'image/png']
 export const TAMANO_MAX = 5 * 1024 * 1024

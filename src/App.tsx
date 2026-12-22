@@ -92,7 +92,7 @@ function Armazon() {
     <div className="app">
       <a className="boton salto" href="#contenido" onClick={(ev) => { ev.preventDefault(); document.querySelector<HTMLElement>('main')?.focus() }}>Ir al contenido</a>
       {db.modo === 'demo' && (
-        <div className="demo">Modo demo, con datos ficticios. <button onClick={() => setReinicia(true)}>Reiniciar datos</button></div>
+        <div className="demo" role="region" aria-label="Modo demo">Modo demo, con datos ficticios. <button onClick={() => setReinicia(true)}>Reiniciar datos</button></div>
       )}
       <header className="barra">
         <Marca />
@@ -184,7 +184,7 @@ function Buscador() {
     <form className="buscador" role="search" onKeyDown={mover} onSubmit={(ev) => { ev.preventDefault(); if (res?.[0]) ir(res[0].id) }}>
       <label className="sr" htmlFor="buscar">Buscar a una persona por nombre, DNI o correo</label>
       <Icono n="buscar" />
-      <input id="buscar" type="search" autoComplete="off" placeholder="Buscar persona por nombre o DNI" value={q} onChange={(ev) => setQ(ev.target.value)} />
+      <input id="buscar" type="search" autoComplete="off" placeholder="Nombre o DNI" value={q} onChange={(ev) => setQ(ev.target.value)} />
       <span className="sr" role="status">{res && (res.length === 1 ? '1 resultado' : res.length + ' resultados')}</span>
       {res && (
         <ul>

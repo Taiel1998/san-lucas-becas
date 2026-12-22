@@ -71,8 +71,9 @@ export function Portada() {
   const portada = usarDatos(() => db.rpc<{ video_url: string; carreras: Carrera[] }>('portada_publica'))
   return (
     <>
+      <div className="portada arriba"><header className="dentro"><Marca /><Link className="boton borde" to="/ingresar">Ingresar</Link></header></div>
+      <main>
       <div className="portada">
-        <header className="dentro"><Marca /><Link className="boton borde" to="/ingresar">Ingresar</Link></header>
         <div className="dentro heroe">
           <div>
             <h1>Tu beca universitaria <span>paso a paso</span></h1>
@@ -85,8 +86,6 @@ export function Portada() {
           <Emblema />
         </div>
       </div>
-
-      <main>
       <section className="seccion">
         <h2>El recorrido</h2>
         <ol className="camino">

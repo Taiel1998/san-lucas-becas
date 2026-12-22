@@ -2,7 +2,7 @@
 
 Plataforma para la **Fundación Pastoral Universitaria San Lucas**: lleva a cada persona desde la preinscripción a la beca hasta su renovación, en un solo sistema. Desarrollo del **equipo 1, Impulso**, para la competencia UADE.
 
-Estado al 22 de diciembre de 2026: hay una primera versión de los dos módulos, en revisión, que funciona en modo demo con datos ficticios. La base ya está cargada en Supabase. Faltan la publicación del sitio, los datos reales de la Fundación y las pruebas con usuarios. El [informe de avance](docs/INFORME-DE-AVANCE.md) es el que se envió a la organización esa noche; lo que se sumó después está en los manuales.
+Estado al 22 de diciembre de 2026: hay una primera versión de los dos módulos, en revisión, que se puede recorrer completa en modo demo, con datos ficticios. El sitio ya está publicado, para pruebas internas, en <https://taiel1998.github.io/san-lucas-becas/>, con su base en Supabase. Faltan el correo que envía los códigos, los datos reales de la Fundación y las pruebas con usuarios. El [informe de avance](docs/INFORME-DE-AVANCE.md) es el que se envió a la organización esa noche; lo que se sumó después está en los manuales.
 
 ## Probarla en dos minutos
 
@@ -49,6 +49,7 @@ Dos cosas a tener en cuenta en modo demo: los datos viven solo en ese navegador 
 | `npm run preview` | Sirve lo compilado en <http://localhost:4173> |
 | `npm test` | 89 pruebas de la base: reglas de negocio y permisos |
 | `npm run e2e` | 15 flujos de punta a punta en el navegador (necesita `npm run build` antes) |
+| `npm run e2e:senal` | 5 pruebas de las visitas con mala señal, sobre la versión que usa Supabase |
 | `npm run verificar` | Todo lo anterior, en orden |
 | `npm run documentos` | Arma los PDF de `docs/pdf` a partir de los manuales |
 | `./scripts/supabase-local.sh` | Los mismos flujos contra un Supabase completo en Docker |
@@ -88,7 +89,7 @@ Los cuatro documentos están también en PDF, en `docs/pdf/`.
 
 ## Lo que todavía no está probado
 
-La conexión con Supabase se probó con un Supabase completo en una computadora, y la base ya está cargada en el proyecto en línea. Falta recorrer cada perfil en el sitio publicado, configurar un correo propio para enviar los códigos y probar el lector de QR con la cámara de un celular. El logo se tomó de una imagen publicada por la Fundación: conviene reemplazarlo por el archivo original. Los umbrales, cupos, carreras y aliados son valores de ejemplo.
+La conexión con Supabase se probó con un Supabase completo en una computadora, y el sitio y la base ya están en línea. Falta recorrer cada perfil en el sitio publicado, configurar un correo propio para enviar los códigos y probar el lector de QR con la cámara de un celular. El logo se tomó de una imagen publicada por la Fundación: conviene reemplazarlo por el archivo original. Los umbrales, cupos, carreras y aliados son valores de ejemplo.
 
 ## Equipo
 

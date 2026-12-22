@@ -140,12 +140,14 @@ Las notas son privadas. Al marcar «Pido una derivación psicosocial» se avisa 
 
 ## Voluntariado socioambiental
 
-«Mis visitas» lista las entrevistas asignadas, con dirección, fecha y compañero de dupla. Al tocar la dirección se abre el mapa. Debajo quedan las visitas ya enviadas.
+«Mis visitas» lista las entrevistas asignadas, con dirección, fecha y compañero de dupla. «Cómo llegar» abre el mapa. Debajo quedan las visitas ya enviadas.
 
 El **relevamiento** se completa en la casa, desde el celular: vivienda, personas que conviven, ingresos y gastos que la familia pueda mostrar, y la opinión de la dupla.
 
 - La dupla **no ve los montos que la familia declaró** en la postulación, para no condicionar lo que releva.
 - **Funciona sin conexión.** Lo que se completa se guarda en el teléfono. Si no hay señal al enviar, queda «En espera de conexión» y se envía solo cuando vuelve.
+- **Nada se borra hasta que llega.** Si dice «No se envió», la tarjeta muestra el motivo y con «Revisar y enviar» se corrige sin cargar todo de nuevo.
+- **Antes de salir,** conviene abrir la aplicación con señal: así las visitas quedan en el teléfono. Al cerrar la sesión se borran.
 
 ![Relevamiento del hogar](capturas/20-relevamiento.png)
 
@@ -251,7 +253,7 @@ Se crean los turnos y se acredita a quienes llegan: con la cámara («Acreditar 
 
 ### Socioambiental
 
-La cola ordena primero a quienes ya fueron visitados y esperan dictamen. Para cada aspirante se asigna la dupla y la fecha, se carga la planilla de Nosis, se puede adjuntar el informe en PDF (lo ve solo la Fundación) y, después de la visita, se ve el **cruce entre lo declarado, Nosis y lo relevado**, con las diferencias marcadas y un puntaje sugerido. El dictamen final lo decide la Fundación.
+La cola ordena primero a quienes ya fueron visitados y esperan dictamen. Para cada aspirante se asigna la dupla y la fecha, se carga la planilla de Nosis, se puede adjuntar el informe en PDF (lo ve solo la Fundación) y, después de la visita, se ve el **cruce entre lo declarado, Nosis y lo relevado**, con las diferencias marcadas y un puntaje sugerido. El dictamen lo decide la Fundación: no viene ninguna opción elegida, y si difiere de la sugerida hay que explicar por qué.
 
 ![Evaluación socioambiental](capturas/22-evaluacion-socioambiental.png)
 

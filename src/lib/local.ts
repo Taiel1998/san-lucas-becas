@@ -12,7 +12,7 @@ import m9 from '../../supabase/migrations/0009_ajustes_de_la_base.sql?raw'
 import m10 from '../../supabase/migrations/0010_alertas_y_avisos_claros.sql?raw'
 import datos from '../../supabase/datos_iniciales.sql?raw'
 import seed from '../../supabase/local/seed_demo.sql?raw'
-import { ErrorDatos, type Backend, type Consulta, type Sesion } from './backend'
+import { ErrorDatos, esRechazo, type Backend, type Consulta, type Sesion } from './backend'
 
 const VERSION = '14'
 const GUIONES = [shim, m1, m2, m3, m4, m5, m8, m9, m10, datos, seed]
@@ -74,7 +74,7 @@ export async function crearLocal(): Promise<Backend> {
       if (escribe) await asentar()
       return r
     } catch (e: any) {
-      throw new ErrorDatos(e.code === '42501' && /permission denied|row-level/.test(e.message) ? 'Tu perfil no tiene permiso para esta acción.' : e.message)
+      throw new ErrorDatos(e.code === '42501' && /permission denied|row-level/.test(e.message) ? 'Tu perfil no tiene permiso para esta acción.' : e.message, esRechazo(e))
     }
   }
   const valor = (v: unknown) => (v !== null && typeof v === 'object' ? JSON.stringify(v) : v)
