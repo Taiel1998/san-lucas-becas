@@ -11,6 +11,20 @@ const BASE = process.env.BASE ?? 'http://127.0.0.1:4173/'
 const CAPTURAS = process.env.CAPTURAS
 const CLAVE = 'demo1234'
 const PDF = { name: 'documento.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% documento de prueba\n') }
+// Contra el Supabase local no hay código en pantalla: se lee del buzón de prueba (Mailpit).
+const CORREO = process.env.CORREO
+async function codigoPorCorreo(email) {
+  for (let i = 0; i < 40; i++) {
+    const { messages } = await fetch(`${CORREO}/api/v1/search?query=${encodeURIComponent('to:' + email)}`).then((r) => r.json())
+    if (messages?.length) {
+      const m = await fetch(`${CORREO}/api/v1/message/${messages[0].ID}`).then((r) => r.json())
+      const codigo = m.HTML.match(/>\s*(\d{6})\s*</)?.[1]
+      if (codigo) return codigo
+    }
+    await new Promise((r) => setTimeout(r, 250))
+  }
+  throw new Error('No llegó el correo con el código a ' + email)
+}
 const cuil = (dni, pre = '20') => {
   const d = (pre + dni).split('').map(Number), p = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2]
   const r = 11 - (d.reduce((s, n, i) => s + n * p[i], 0) % 11)
@@ -63,8 +77,8 @@ prueba('Postulante: se registra, completa el formulario, rinde el test y supera 
   await ir('/registro')
   await p.getByLabel('Nombre y apellido').fill(NUEVO.nombre); await p.getByLabel('Correo electrónico').fill(NUEVO.email); await p.getByLabel('Clave').fill(NUEVO.clave)
   await boton('Crear cuenta')
-  const codigo = await p.locator('.nota.ambar b').innerText()
-  assert.match(codigo, /^\d{6}$/, 'la demo muestra el código de verificación')
+  const codigo = CORREO ? await codigoPorCorreo(NUEVO.email) : await p.locator('.nota.ambar b').innerText()
+  assert.match(codigo, /^\d{6}$/, 'llega el código de verificación (en la demo, en pantalla)')
   await p.getByLabel('Código de verificación').fill(codigo); await boton('Confirmar y entrar')
   await grupo('Universidad').waitFor()
 

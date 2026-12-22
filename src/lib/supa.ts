@@ -1,9 +1,14 @@
 import { createClient } from '@supabase/supabase-js'
 import { ErrorDatos, type Backend, type Consulta } from './backend'
+import { traducir } from './errores-supabase'
+
+// Supabase devuelve hasta 1000 filas por pedido y corta las consultas a los 8 segundos:
+// los listados largos se piden por páginas y las planillas se cargan por tandas.
+const PAGINA = 1000, TANDA = 100
 
 export function crearSupabase(url: string, clave: string): Backend {
   const sb = createClient(url, clave)
-  const ok = <T,>(r: { data: T; error: { message: string } | null }): T => { if (r.error) throw new ErrorDatos(r.error.message); return r.data }
+  const ok = <T,>(r: { data: T; error: { message: string; code?: string } | null }): T => { if (r.error) throw new ErrorDatos(traducir(r.error)); return r.data }
   return {
     modo: 'supabase',
     async listo() {},
@@ -12,13 +17,14 @@ export function crearSupabase(url: string, clave: string): Backend {
       return u ? { userId: u.id, email: u.email!, verificado: !!u.email_confirmed_at } : null
     },
     async registrar(email, password, nombre) {
-      ok(await sb.auth.signUp({ email, password, options: { data: { full_name: nombre }, emailRedirectTo: location.origin } }) as any)
+      const u = ok(await sb.auth.signUp({ email, password, options: { data: { full_name: nombre }, emailRedirectTo: location.origin + location.pathname } }) as any) as any
+      // para un correo ya registrado, Supabase puede contestar «bien» con una cuenta sin identidades
+      if (u.user?.identities?.length === 0) throw new ErrorDatos(traducir({ message: '', code: 'user_already_exists' }))
       return {}
     },
     async verificar(email, token) { ok(await sb.auth.verifyOtp({ email, token, type: 'signup' }) as any) },
     async ingresar(email, password) {
-      const r = await sb.auth.signInWithPassword({ email, password })
-      if (r.error) throw new ErrorDatos(/not confirmed/i.test(r.error.message) ? 'SIN_VERIFICAR' : 'El correo o la clave no coinciden.')
+      ok(await sb.auth.signInWithPassword({ email, password }) as any)
     },
     async reenviar(email) { ok(await sb.auth.resend({ type: 'signup', email }) as any); return {} },
     async recuperar(email) { ok(await sb.auth.resetPasswordForEmail(email) as any); return {} },
@@ -27,13 +33,27 @@ export function crearSupabase(url: string, clave: string): Backend {
       ok(await sb.auth.updateUser({ password }) as any)
     },
     async salir() { await sb.auth.signOut() },
-    async rpc(fn, args = {}) { return ok(await sb.rpc(fn, args)) },
+    async rpc(fn, args = {}) {
+      const filas = args.p_rows
+      if (!Array.isArray(filas) || filas.length <= TANDA) return ok(await sb.rpc(fn, args))
+      const res: any[] = []
+      for (let i = 0; i < filas.length; i += TANDA) {
+        const parte = ok(await sb.rpc(fn, { ...args, p_rows: filas.slice(i, i + TANDA) })) as any[]
+        res.push(...parte.map((r) => ({ ...r, fila: r.fila + i })))
+      }
+      return res as any
+    },
     async listar(tabla, q: Consulta = {}) {
-      let c: any = sb.from(tabla).select(q.columnas ?? '*')
-      if (q.eq) c = c.match(q.eq)
-      if (q.orden) c = c.order(q.orden, { ascending: !q.desc })
-      if (q.limite) c = c.limit(q.limite)
-      return ok(await c) as any[]
+      const res: any[] = []
+      for (;;) {
+        let c: any = sb.from(tabla).select(q.columnas ?? '*')
+        if (q.eq) c = c.match(q.eq)
+        if (q.orden) c = c.order(q.orden, { ascending: !q.desc })
+        const pedir = Math.min(PAGINA, (q.limite ?? Infinity) - res.length)
+        const pagina = ok(await c.order('id').range(res.length, res.length + pedir - 1)) as any[]
+        res.push(...pagina)
+        if (pagina.length < pedir || res.length === q.limite) return res
+      }
     },
     async insertar(tabla, fila) { ok(await sb.from(tabla).insert(fila)) },
     async actualizar(tabla, id, cambios) {

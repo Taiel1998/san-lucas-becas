@@ -1,0 +1,42 @@
+# Configuración del proyecto Supabase. La usan `supabase start` (entorno local) y
+# `supabase config push` (proyecto en línea). No lleva claves.
+project_id = "san-lucas-becas"
+
+[api]
+schemas = ["public"]
+max_rows = 1000
+
+[db]
+major_version = 17
+
+[db.seed]
+enabled = false
+
+[storage]
+file_size_limit = "5MiB"
+
+[auth]
+site_url = "http://127.0.0.1:4173"
+additional_redirect_urls = []
+minimum_password_length = 8
+enable_signup = true
+
+[auth.rate_limit]
+email_sent = 100
+sign_in_sign_ups = 300
+token_verifications = 300
+
+[auth.email]
+enabled = true
+enable_confirmations = true
+otp_length = 6
+otp_expiry = 3600
+max_frequency = "1s"
+
+[auth.email.template.confirmation]
+subject = "Tu código para activar la cuenta"
+content_path = "./supabase/plantillas/confirmar-cuenta.html"
+
+[auth.email.template.recovery]
+subject = "Tu código para cambiar la clave"
+content_path = "./supabase/plantillas/recuperar-clave.html"
