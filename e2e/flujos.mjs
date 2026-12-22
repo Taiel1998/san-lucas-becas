@@ -1,0 +1,339 @@
+// Pruebas de punta a punta sobre la aplicación compilada, en modo demo (PostgreSQL dentro del
+// navegador). Recorren los flujos del negocio como lo haría una persona, cambiando de perfil.
+//   npm run build && npm run e2e            (levanta `vite preview` si no está corriendo)
+//   CAPTURAS=docs/capturas npm run e2e      (además guarda las pantallas para el manual)
+import assert from 'node:assert/strict'
+import { spawn } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
+import { chromium } from 'playwright'
+
+const BASE = process.env.BASE ?? 'http://127.0.0.1:4173/'
+const CAPTURAS = process.env.CAPTURAS
+const CLAVE = 'demo1234'
+const PDF = { name: 'documento.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n% documento de prueba\n') }
+const cuil = (dni, pre = '20') => {
+  const d = (pre + dni).split('').map(Number), p = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2]
+  const r = 11 - (d.reduce((s, n, i) => s + n * p[i], 0) % 11)
+  return r === 10 ? cuil(dni, '23') : pre + dni + (r === 11 ? 0 : r)
+}
+const enDias = (n) => new Date(Date.now() + n * 864e5).toLocaleDateString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' })
+
+let servidor
+async function levantar() {
+  if (await fetch(BASE).then((r) => r.ok, () => false)) return
+  servidor = spawn('npx', ['vite', 'preview', '--port', new URL(BASE).port, '--strictPort', '--host', '127.0.0.1'], { stdio: 'ignore' })
+  for (let i = 0; i < 60; i++) { if (await fetch(BASE).then((r) => r.ok, () => false)) return; await new Promise((r) => setTimeout(r, 500)) }
+  throw new Error('No se pudo levantar la aplicación en ' + BASE)
+}
+
+const pruebas = []
+const prueba = (nombre, f) => pruebas.push([nombre, f])
+
+/** Acciones de alto nivel sobre la página: lo que haría una persona. */
+function acciones(p) {
+  const a = {
+    p,
+    ir: async (ruta) => { await p.goto(BASE + '#' + ruta); await p.locator('.cargando').waitFor({ state: 'detached', timeout: 30000 }).catch(() => {}) },
+    entrar: async (email, clave = CLAVE) => {
+      await p.goto(BASE + '#/ingresar')
+      await p.getByLabel('Correo electrónico').fill(email); await p.getByLabel('Clave').fill(clave)
+      await p.getByRole('button', { name: 'Ingresar', exact: true }).click()
+      await p.locator('.barra').waitFor({ timeout: 60000 })
+      await p.locator('.cargando').waitFor({ state: 'detached', timeout: 30000 }).catch(() => {})
+    },
+    salir: async () => { await p.keyboard.press('Escape'); await p.getByRole('button', { name: 'Cerrar sesión' }).click(); await p.getByRole('link', { name: 'Ingresar' }).first().waitFor() },
+    aviso: (texto) => p.locator('.avisos').getByText(texto).first().waitFor({ timeout: 20000 }),
+    ve: (texto) => p.getByText(texto).first().waitFor({ timeout: 20000 }),
+    boton: (nombre) => p.getByRole('button', { name: nombre, exact: true }).first().click(),
+    grupo: (leyenda) => p.getByRole('group', { name: leyenda }),
+    foto: async (nombre) => {          // para el manual: sin los avisos flotantes encima
+      if (!CAPTURAS) return
+      await p.waitForTimeout(350); await p.addStyleTag({ content: '.avisos{visibility:hidden}' }).then(async (t) => { await p.screenshot({ path: `${CAPTURAS}/${nombre}.png` }); await t.evaluate((e) => e.remove()) })
+    },
+  }
+  return a
+}
+
+// ---------------------------------------------------------------- 1. De la preinscripción a la beca
+const NUEVO = { nombre: 'Valentín Prueba', email: 'valentin.prueba@demo.test', clave: 'clave-segura-1', dni: '47111222' }
+
+prueba('Postulante: se registra, completa el formulario, rinde el test y supera el pre-filtro', async ({ p, ir, ve, boton, grupo, aviso, foto }) => {
+  await p.goto(BASE)
+  await ve('Convocatorias abiertas'); await foto('01-portada')
+  await ir('/registro')
+  await p.getByLabel('Nombre y apellido').fill(NUEVO.nombre); await p.getByLabel('Correo electrónico').fill(NUEVO.email); await p.getByLabel('Clave').fill(NUEVO.clave)
+  await boton('Crear cuenta')
+  const codigo = await p.locator('.nota.ambar b').innerText()
+  assert.match(codigo, /^\d{6}$/, 'la demo muestra el código de verificación')
+  await p.getByLabel('Código de verificación').fill(codigo); await boton('Confirmar y entrar')
+  await grupo('Universidad').waitFor()
+
+  await grupo('Universidad').getByText('UADE', { exact: true }).click()
+  await p.getByLabel('Carrera').selectOption({ label: 'Ingeniería en Informática' })
+  await p.getByLabel('¿Cómo te enteraste de la beca?').selectOption({ label: 'Una escuela o institución' })
+  await p.getByLabel('¿Qué escuela o institución te lo contó?').selectOption({ label: 'Escuela Técnica N.º 7 (ejemplo)' })
+  await boton('Empezar la postulación')
+
+  await p.getByLabel('DNI').fill(NUEVO.dni); await p.getByLabel('CUIL', { exact: true }).fill(cuil(NUEVO.dni))
+  await p.getByLabel('Fecha de nacimiento').fill(`${new Date().getFullYear() - 18}-03-10`)
+  await p.getByLabel('Nacionalidad').selectOption({ label: 'Argentina' }); await p.getByLabel('Teléfono celular').fill('11 5555-0199')
+  await p.getByLabel('Domicilio').fill('Av. Siempreviva 742'); await p.getByLabel('Localidad o barrio').selectOption({ label: 'Lanús' })
+  await foto('02-postulacion-datos')
+  await boton('Guardar y seguir')
+
+  await p.getByLabel('Escuela secundaria').fill('EEM N.º 12 (ejemplo)'); await p.getByLabel('Promedio general').fill('8,5')
+  await p.getByLabel('¿Cómo está tu secundario?').selectOption({ label: 'Cursando el último año' })
+  await grupo(/sanciones disciplinarias/).getByText('No', { exact: true }).click()
+  await boton('Guardar y seguir')
+
+  await p.getByLabel('¿Cuántas personas viven en tu casa?').fill('4'); await p.getByLabel('Ingresos del hogar por mes').fill('900000'); await p.getByLabel('Gastos del hogar por mes').fill('820000')
+  await p.getByLabel('Trabajo de quien más aporta en tu casa').selectOption({ label: 'Trabajo no registrado o changas' })
+  await p.getByLabel('Vínculo').fill('Madre'); await p.getByLabel('Edad').fill('45'); await p.getByLabel('Ocupación').fill('Empleada de comercio')
+  await boton('Guardar y seguir')
+
+  await ve('un solo intento'); await boton('Empezar el test')
+  await p.getByRole('timer').waitFor()
+  for (const r of ['Ofrecer un lugar tranquilo para hacer la tarea', 'Que crecieron donde se sumaron actividades', 'Oponer un dato a una opinión',
+    'Porque la gente adquiere la costumbre de entrar', 'Que es una falsa oposición', 'La puerta de la biblioteca']) await p.getByText(r, { exact: true }).click()
+  await foto('03-test-de-lectura')
+  await boton('Enviar el test'); await aviso('Test enviado.')
+  await ve('100 %'); await boton('Seguir')
+
+  await p.getByText('Declaro que los datos que cargué son verdaderos').click()
+  await boton('Enviar postulación')
+  await ve('Superaste el pre-filtro'); await foto('04-pre-aprobado')
+})
+
+prueba('Postulante: sube sus documentos y reserva la charla con su código QR', async (a) => {
+  const { p, ir, ve, aviso, foto } = a
+  await ir('/documentos')
+  for (let i = 0; i < 4; i++) { await p.locator('input[type=file]').nth(i).setInputFiles(PDF); await p.locator('.sello', { hasText: 'En revisión' }).nth(i).waitFor() }
+  assert.equal(await p.locator('input[type=file]').count(), 4, 'mientras no los aprueben, puede reemplazarlos')
+  await foto('05-documentos')
+  await ir('/charla')
+  await p.getByRole('button', { name: 'Reservar', exact: true }).first().click(); await aviso('Turno reservado.')
+  await p.getByAltText('Código QR de tu reserva').waitFor()
+  a.codigo = (await p.locator('.panel b.cifra').first().innerText()).trim()
+  assert.match(a.codigo, /^[0-9A-F]{8}$/)
+  await foto('06-charla-qr')
+  await ir('/'); await ve('Lo que ya hiciste'); await foto('07-mi-estado')
+  await a.salir()
+})
+
+prueba('Fundación: encuentra a la persona por nombre, aprueba documentos, la acredita con el código y arma la dupla', async (a) => {
+  const { p, ir, ve, aviso, boton, foto } = a
+  await a.entrar('fundacion@demo.test')
+  await ve('Tablero de retención'); await foto('10-tablero')
+  await p.getByRole('searchbox').fill('valentin pru')                       // sin tilde, como se busca en la práctica
+  await p.locator('.buscador li button', { hasText: NUEVO.nombre }).click()
+  await ve('Charla reservada')
+  await p.getByRole('tab', { name: 'Postulación' }).click()
+  for (let i = 0; i < 4; i++) { await p.getByRole('button', { name: 'Aprobar', exact: true }).first().click(); await p.locator('.docs .sello', { hasText: 'Aprobado' }).nth(i).waitFor() }
+  await foto('11-legajo-postulacion')
+
+  await ir('/charlas')
+  await boton('Acreditar con QR')
+  await p.getByLabel('O escribí el código').fill(a.codigo); await boton('Acreditar')
+  await p.getByRole('dialog').getByText(NUEVO.nombre).first().waitFor(); await foto('12-acreditacion')
+  await p.keyboard.press('Escape')
+
+  await ir('/socioambiental')
+  await p.locator('tr', { hasText: NUEVO.nombre }).click()
+  await p.getByLabel('Voluntario 1').selectOption({ label: 'Marta Quiroga' }); await p.getByLabel('Voluntario 2').selectOption({ label: 'Diego Ferro' })
+  await p.getByLabel('Fecha de la visita').fill(enDias(1))
+  await p.getByRole('dialog').getByRole('button', { name: 'Guardar', exact: true }).click(); await aviso('Dupla asignada.')
+  await a.salir()
+})
+
+prueba('Voluntariado de campo: completa el relevamiento sin conexión y se envía solo al volver la señal', async (a) => {
+  const { p, ve, aviso, grupo, boton, foto } = a
+  await a.entrar('campo@demo.test')
+  await p.locator('article', { hasText: NUEVO.nombre }).getByRole('link', { name: 'Empezar el relevamiento' }).click()
+  await ve('Lo que declaró la familia')
+  assert.equal(await p.getByText('900.000').count(), 0, 'la dupla no ve los montos declarados')
+  await grupo('Tipo de vivienda').getByText('Alquilada', { exact: true }).click()
+  await p.getByLabel('Ambientes').fill('3'); await p.getByLabel('Personas que conviven').fill('4'); await p.getByLabel('Personas a cargo').fill('2')
+  await p.getByLabel('Ingresos del hogar por mes').fill('910000'); await p.getByLabel('Gastos del hogar por mes').fill('830000')
+  await grupo('¿El aspirante trabaja hoy?').getByText('No', { exact: true }).click()
+  await grupo(/sostener que estudie sin trabajar/).getByText('Sí', { exact: true }).click()
+  await grupo('Recomendación').locator('label').first().click()
+  await p.getByLabel('¿Por qué?').fill('La familia mostró los comprobantes y acompaña el proyecto de estudiar.')
+  await foto('20-relevamiento')
+  await p.context().setOffline(true)
+  await boton('Enviar a la Fundación'); await aviso('Sin conexión.')
+  await ve('En espera de conexión'); await foto('21-sin-conexion')
+  await p.context().setOffline(false)
+  await aviso('Se envió el relevamiento que estaba en espera.')
+  await p.locator('article', { hasText: NUEVO.nombre }).getByText('Enviada').waitFor()
+  await a.salir()
+})
+
+prueba('Fundación: cruza lo declarado con la visita, dictamina y deriva al ingreso', async (a) => {
+  const { p, ir, aviso, boton, foto } = a
+  await a.entrar('fundacion@demo.test')
+  await ir('/socioambiental')
+  await p.locator('tr', { hasText: NUEVO.nombre }).click()
+  const d = p.getByRole('dialog')
+  await d.getByText('Tabulación sugerida').waitFor(); await foto('22-evaluacion-socioambiental')
+  await d.locator('label', { hasText: /^Becable/ }).click()
+  await d.getByLabel('Fundamento').fill('Situación verificada en la visita.')
+  await d.getByRole('button', { name: 'Registrar dictamen' }).click(); await aviso('Dictamen registrado.')
+  await d.getByRole('button', { name: 'Derivar al ingreso' }).click(); await aviso('Derivado a la universidad.')
+  await p.keyboard.press('Escape')
+  await a.salir()
+})
+
+prueba('Universidad: marca lo recibido, carga la nota y la persona pasa a ser becada', async (a) => {
+  const { p, aviso, foto } = a
+  await a.entrar('uade@demo.test')
+  await p.locator('tr', { hasText: NUEVO.nombre }).click()
+  const d = p.getByRole('dialog')
+  for (const c of ['Inscripción', 'Documentación personal', 'Título o constancia del secundario', 'Carta de recomendación']) await d.getByText(c, { exact: true }).click()
+  await d.getByLabel('N.º de trámite (opcional)').fill('T-70001')
+  await d.getByRole('button', { name: 'Guardar documentación' }).click(); await aviso('Documentación actualizada.')
+  await d.getByLabel('Materia').fill('Matemática'); await d.getByLabel('Nota').fill('8,5')
+  await d.getByLabel('Condición').selectOption({ label: 'Aprobó el ingreso' }); await foto('30-universidad-ingreso')
+  await d.getByRole('button', { name: 'Guardar resultado' }).click(); await aviso('Ingreso registrado.')
+  await p.locator('tr', { hasText: NUEVO.nombre }).getByText('Ingresó con beca').waitFor()
+  assert.equal(await p.getByText('900.000').count(), 0, 'la universidad no ve datos socioeconómicos')
+  await a.salir()
+})
+
+prueba('La misma cuenta ahora es de becado, y el legajo único guarda toda la historia', async (a) => {
+  const { p, ve, foto } = a
+  await a.entrar(NUEVO.email, NUEVO.clave)
+  await ve('Hola, Valentín'); await ve('Vas en regla'); await foto('31-nuevo-becado')
+  await a.salir()
+  await a.entrar('fundacion@demo.test')
+  await p.getByRole('searchbox').fill(NUEVO.dni)
+  await p.locator('.buscador li button', { hasText: NUEVO.nombre }).click()
+  await ve('En regla')
+  await p.getByRole('tab', { name: 'Historial' }).click()
+  for (const t of ['Pre-aprobado', 'Asistió a la charla', 'Becable', 'Ingresó con beca']) await p.locator('.bitacora, .linea, ul', { hasText: t }).first().waitFor()
+  await foto('32-legajo-historial')
+  await a.salir()
+})
+
+// ---------------------------------------------------------------- 2. Seguimiento de becados
+prueba('Becado: envía un reporte con dificultades y su semáforo cambia en el momento', async (a) => {
+  const { p, ir, ve, grupo, boton, foto } = a
+  await a.entrar('becado@demo.test')
+  await ve('Vas en regla'); await foto('40-mi-beca')
+  await ir('/reporte')
+  await p.getByLabel('Asistencia a clases').fill('60'); await p.getByLabel('Promedio hasta ahora').fill('5,5')
+  await p.getByLabel('Materias aprobadas este año').fill('3'); await p.getByLabel('Materias que estás cursando').fill('2')
+  await p.getByLabel('Finales rendidos').fill('2'); await p.getByLabel('Finales aprobados').fill('1')
+  await grupo('¿Participás de grupos de estudio?').getByText('No', { exact: true }).click()
+  await grupo('¿Cómo te está yendo en lo académico?').getByText('2', { exact: true }).click()
+  await grupo(/integrado te sentís/).getByText('2', { exact: true }).click()
+  await grupo('¿Cómo venís de ánimo?').getByText('2', { exact: true }).click()
+  await p.getByLabel('¿Cambió la situación económica en tu casa?').selectOption({ label: 'Se perdieron ingresos' })
+  await p.getByLabel(/algo que te esté costando/).fill('Empecé a trabajar a la tarde y no llego a cursar.')
+  await foto('41-reporte')
+  await boton('Enviar reporte')
+  await ve('Reporte enviado'); await ve('Necesitamos hablar con vos'); await foto('42-semaforo-rojo')
+  await p.getByRole('link', { name: 'Ver mi beca' }).click(); await ve('Necesitamos hablar con vos'); await ve('Pérdida de ingresos')
+  await a.salir()
+})
+
+prueba('Tutor UADE y voluntariado pastoral: cargan su ficha y su bitácora sin ver lo confidencial', async (a) => {
+  const { p, ve, aviso, grupo, foto } = a
+  await a.entrar('tutor@demo.test')
+  await ve('Mi cartera')
+  assert.equal(await p.getByText('Se perdieron ingresos').count(), 0)
+  await p.locator('tr', { hasText: 'Lucía Fernández' }).click()
+  const d = p.getByRole('dialog')
+  assert.equal(await d.getByText(/trabajar a la tarde/).count(), 0, 'el tutor no lee las dificultades personales')
+  for (const g of ['Rendimiento académico', 'Asistencia a clases y tutorías', 'Participación']) await d.getByRole('group', { name: g }).getByText('2', { exact: true }).click()
+  await d.getByLabel('Observaciones (opcional)').fill('Dejó de venir a las tutorías.'); await foto('50-ficha-tutor')
+  await d.getByRole('button', { name: /Guardar ficha|Actualizar ficha/ }).click(); await aviso('Ficha guardada.')
+  await a.salir()
+
+  await a.entrar('pastoral@demo.test')
+  await p.locator('button.tarjeta', { hasText: 'Lucía Fernández' }).click()
+  const b = p.getByRole('dialog')
+  await b.getByText(/trabajar a la tarde/).first().waitFor()                 // el voluntario sí lo lee
+  await b.getByLabel('¿Qué conversaron?').fill('Hablamos por teléfono. Va a pedir cambio de turno en el trabajo.'); await foto('51-bitacora-pastoral')
+  await b.getByRole('button', { name: 'Guardar en la bitácora' }).click(); await aviso('Contacto registrado.')
+  await a.salir()
+})
+
+prueba('Fundación: ve la alerta, la resuelve, abre las renovaciones y emite una excepción', async (a) => {
+  const { p, ir, ve, aviso, boton, foto } = a
+  await a.entrar('fundacion@demo.test')
+  await ir('/alertas'); await foto('60-alertas')
+  const fila = p.locator('tr', { hasText: 'Lucía Fernández' }).filter({ hasText: 'Pérdida de ingresos' })
+  await fila.getByRole('button', { name: 'Resolver' }).click()
+  await p.getByLabel('¿Cómo se resolvió?').fill('Se gestionó un refuerzo de la ayuda económica.')
+  await boton('Marcar como resuelta'); await aviso('Alerta resuelta.')
+  await fila.waitFor({ state: 'detached' })
+
+  await ir('/renovaciones')
+  await boton('Abrir renovaciones'); await ve('Por resolver (')
+  await p.locator('tr', { hasText: 'Lucía Fernández' }).click()
+  const d = p.getByRole('dialog')
+  await d.getByText('Renovar con condición', { exact: false }).first().click()
+  await d.getByRole('textbox', { name: 'Condición' }).fill('Recuperar dos materias en el curso de verano.')
+  await d.getByText('Emitir carta de excepción académica').click()
+  await d.getByLabel('Fundamento de la excepción').fill('Tuvo que empezar a trabajar por la pérdida de ingresos del hogar y ya acordó un cambio de turno.')
+  await foto('61-renovacion-excepcion')
+  await d.getByRole('button', { name: 'Confirmar resolución' }).click(); await aviso('Renovación resuelta.')
+  const [carta] = await Promise.all([p.waitForEvent('download'), d.getByRole('button', { name: 'Descargar carta de excepción' }).click()])
+  assert.match(carta.suggestedFilename(), /^carta-excepcion-.*\.pdf$/)
+  await p.keyboard.press('Escape')
+})
+
+prueba('Fundación: importa una planilla histórica y exporta los listados', async (a) => {
+  const { p, ir, ve, foto } = a
+  await ir('/importar')
+  const csv = ['nombre;dni;cuil;email;universidad;carrera;cohorte;anio_cursada;promedio', `Importada De Prueba;39888777;${cuil('39888777', '27')};importada@demo.test;UADE;Contador Público;2024;3;7,4`,
+    'Fila Con Error;1;1;mal;UADE;Carrera Inexistente;2024;3;7'].join('\n')
+  await p.locator('input[type=file]').setInputFiles({ name: 'historico.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8') })
+  await ve('Se leyeron'); await p.getByRole('button', { name: 'Importar 2 filas' }).click()
+  await ve('Se cargaron 1 de 2 filas.'); await foto('70-importar')          // la fila inválida se informa sin frenar la carga
+  await p.locator('li', { hasText: /^Fila \d+:/ }).first().waitFor()
+  await ir('/becados')
+  await p.getByLabel('Nombre o DNI').fill('Importada'); await ve('Importada De Prueba')
+  for (const [f, ext] of [['CSV', 'csv'], ['XLSX', 'xlsx'], ['PDF', 'pdf']]) {
+    const [archivo] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Descargar ' + f }).click()])
+    assert.ok(archivo.suggestedFilename().endsWith('.' + ext))
+  }
+  for (const r of ['/aspirantes', '/charlas', '/aliados', '/indicadores', '/cronograma', '/convocatorias', '/configuracion', '/usuarios', '/auditoria']) { await ir(r); await p.locator('h1').waitFor(); await foto('8-' + r.slice(1)) }
+  await a.salir()
+})
+
+prueba('Aliado estratégico: ve la etapa de sus referidos, sin datos sensibles', async (a) => {
+  const { p, ve, foto } = a
+  await a.entrar('aliado@demo.test')
+  await ve('Mis referidos'); await ve(NUEVO.nombre); await foto('90-aliado')
+  const texto = await p.locator('main').innerText()
+  assert.ok(!/\b4[0-9]{7}\b/.test(texto), 'no se muestran DNI'); assert.ok(!texto.includes('$'), 'no se muestran montos')
+  await a.salir()
+})
+
+// ---------------------------------------------------------------- ejecución
+await levantar()
+if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true })
+const navegador = await chromium.launch()
+const contexto = await navegador.newContext({ locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires', viewport: { width: 1280, height: 800 }, acceptDownloads: true })
+const pagina = await contexto.newPage()
+const errores = []
+pagina.on('pageerror', (e) => errores.push(String(e)))
+pagina.on('console', (m) => { if (m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(m.text())) errores.push(m.text()) })
+pagina.on('dialog', (d) => d.accept())
+const a = acciones(pagina)
+let fallas = 0
+const solo = process.env.SOLO?.split(',').map(Number)          // SOLO=8,9 corre solo esos flujos (para depurar)
+for (const [nombre, f] of pruebas.filter((_, i) => !solo || solo.includes(i + 1))) {
+  const t = Date.now()
+  try { await f(a); console.log(`  ✓ ${nombre} (${((Date.now() - t) / 1000).toFixed(1)} s)`) }
+  catch (e) {
+    fallas++; console.log(`  ✗ ${nombre}\n      ${String(e.message ?? e).split('\n').slice(0, 14).join('\n      ')}`)
+    await pagina.screenshot({ path: `e2e/falla-${pruebas.findIndex((x) => x[0] === nombre) + 1}.png` }).catch(() => {})
+    break            // los flujos dependen unos de otros: no tiene sentido seguir
+  }
+}
+if (errores.length) { fallas++; console.log('\nErrores en la consola del navegador:\n  ' + [...new Set(errores)].slice(0, 10).join('\n  ')) }
+await navegador.close(); servidor?.kill()
+console.log(fallas ? `\n${fallas} problema(s).` : `\n${pruebas.length} flujos de punta a punta, sin errores.`)
+process.exit(fallas ? 1 : 0)

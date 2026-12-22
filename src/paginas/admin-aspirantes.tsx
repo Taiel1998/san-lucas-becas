@@ -1,0 +1,335 @@
+import { useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { leerPlanilla } from '../lib/archivos'
+import { CANALES, dia, diaHora, e, hora, hoyISO, MOTIVO_CORTO } from '../lib/formato'
+import { usarSesion } from '../sesion'
+import { Campo, Carga, Dialogo, Encabezado, Exportar, Medidor, Persona, Pestanas, Resultado, Sello, Tabla, usarAccion, usarAviso, usarDatos, Vacio } from '../ui'
+import { EvaluacionSocio } from './admin-legajo'
+
+// ------------------------------------------------------------------ Aspirantes
+const ETAPAS: [string, string, string[]][] = [
+  ['curso', 'Completando el formulario', ['POSTULACION_EN_CURSO']],
+  ['pre', 'Pre-aprobados', ['PRE_APROBADO', 'CHARLA_RESERVADA']],
+  ['socio', 'En evaluación socioambiental', ['CHARLA_ASISTIDA', 'SOCIOAMBIENTAL_PENDIENTE', 'DICTAMEN_EN_DUDA', 'DICTAMEN_BECABLE']],
+  ['ingreso', 'Rindiendo el ingreso', ['INGRESO_EN_EVALUACION']],
+  ['becados', 'Ingresaron con beca', ['ADMITIDO_BECADO']],
+  ['fuera', 'No continúan', ['RECHAZADO_PREFILTRO', 'BAJA_INASISTENCIA', 'DICTAMEN_NO_BECABLE', 'NO_INGRESANTE']],
+]
+export function Aspirantes() {
+  const { db } = usarSesion()
+  const nav = useNavigate()
+  const { hacer, ocupado } = usarAccion()
+  const r = usarDatos(() => db.rpc<any[]>('lista_aspirantes'))
+  const [f, setF] = useState({ etapa: '', q: '', uni: '', revisar: false })
+  return (
+    <Carga r={r}>{(lista) => {
+      const unis = [...new Set(lista.map((x) => x.university_name))].sort()
+      const base = lista.filter((x) => (!f.q || (x.full_name + ' ' + (x.dni ?? '')).toLowerCase().includes(f.q.toLowerCase())) && (!f.uni || x.university_name === f.uni) && (!f.revisar || x.docs_revision > 0))
+      const estados = ETAPAS.find(([k]) => k === f.etapa)?.[2]
+      const filas = base.filter((x) => !estados || estados.includes(x.status))
+      const fuera = f.etapa === 'fuera'
+      return (
+        <>
+          <Encabezado titulo="Aspirantes" bajada="Tocá una etapa para filtrar.">
+            <button className="boton borde" disabled={ocupado} onClick={() => hacer(async () => { const n = await db.rpc<number>('recordar_documentos'); if (!n) throw new Error('Nadie tiene documentación pendiente.') }, 'Se envió el aviso a quienes tienen documentación pendiente.')}>Recordar documentación pendiente</button>
+            <Exportar nombre={fuera ? 'base-recontacto' : 'aspirantes'} titulo={fuera ? 'No ingresantes y base de re-contacto' : 'Aspirantes'}
+              columnas={['Nombre', 'DNI', 'Correo', 'Teléfono', 'Localidad', 'Escuela', 'Universidad', 'Carrera', 'Etapa', 'Motivo', 'Re-contacto', 'Canal', 'Aliado', 'Test', 'Dictamen']}
+              filas={() => filas.map((x) => [x.full_name, x.dni, x.email, x.phone, x.locality, x.school, x.university_name, x.career_name, e(x.status), x.rejection_reason ? MOTIVO_CORTO[x.rejection_reason] : '', x.recontact ? 'Sí' : 'No',
+                CANALES[x.referral_channel], x.referral_partner ?? '', x.test_score ?? '', x.final_verdict ? e(x.final_verdict) : ''])} />
+          </Encabezado>
+          <div className="embudo" style={{ marginBottom: 18 }}>
+            {ETAPAS.map(([k, t, est]) => (
+              <button key={k} aria-pressed={f.etapa === k} onClick={() => setF({ ...f, etapa: f.etapa === k ? '' : k })}><b className="cifra">{base.filter((x) => est.includes(x.status)).length}</b><span>{t}</span></button>
+            ))}
+          </div>
+          <div className="filtros">
+            <Campo etiqueta="Nombre o DNI">{(p) => <input {...p} type="search" value={f.q} onChange={(ev) => setF({ ...f, q: ev.target.value })} />}</Campo>
+            <Campo etiqueta="Universidad">{(p) => <select {...p} value={f.uni} onChange={(ev) => setF({ ...f, uni: ev.target.value })}><option value="">Todas</option>{unis.map((u) => <option key={u}>{u}</option>)}</select>}</Campo>
+            <label className="opcion" style={{ alignItems: 'center', minHeight: 44 }}><input type="checkbox" style={{ marginTop: 0 }} checked={f.revisar} onChange={(ev) => setF({ ...f, revisar: ev.target.checked })} />Con documentos para revisar</label>
+          </div>
+          <div className="panel liso">
+            <Tabla filas={filas} clave={(x) => x.id} alAbrir={(x) => nav('/persona/' + x.applicant_id)} vacio={<Vacio titulo="Nadie coincide con esos filtros">Probá quitando alguno.</Vacio>} cols={[
+              { t: 'Aspirante', v: (x) => <Persona nombre={x.full_name}>{x.career_name}, {x.university_name}</Persona> },
+              { t: 'Etapa', v: (x) => <><Sello k={x.status} />{x.rejection_reason && <><br /><span className="mini tenue">{MOTIVO_CORTO[x.rejection_reason]}{x.recontact && ', en re-contacto'}</span></>}</> },
+              { t: 'Test', v: (x) => x.test_score == null ? '' : <>{x.test_score} %{x.needs_workshop && <><br /><span className="mini tenue">Taller{x.workshop_attended ? ' hecho' : ''}</span></>}</>, num: true },
+              { t: 'Documentos', v: (x) => x.docs_total ? <>{x.docs_ok} de {x.docs_total}{x.docs_revision > 0 && <><br /><Sello k="EN_REVISION">{x.docs_revision} para revisar</Sello></>}</> : '', num: true },
+              { t: 'Socioambiental', v: (x) => x.final_verdict ? <Sello k={x.final_verdict} /> : x.socio_score != null ? <>{x.socio_score} pts.<br /><span className="mini tenue">Sugiere {e(x.suggested_verdict).toLowerCase()}</span></> : '' },
+              { t: 'Universidad', v: (x) => x.admission_status ? <>{x.uni_docs_complete ? 'Papeles completos' : 'Papeles incompletos'}{x.admission_status !== 'PENDIENTE' && <><br /><Sello k={x.admission_status} /></>}</> : '' },
+              { t: 'Llegó por', v: (x) => <span className="chico">{x.referral_partner ?? CANALES[x.referral_channel]}</span> },
+            ]} />
+          </div>
+        </>
+      )
+    }}</Carga>
+  )
+}
+
+// ------------------------------------------------------------------ Charlas y acreditación
+export function Charlas() {
+  const { db } = usarSesion()
+  const { hacer, ocupado } = usarAccion()
+  const r = usarDatos(() => db.rpc<any[]>('charlas_admin'))
+  const conv = usarDatos(async () => {
+    const [c, u] = await Promise.all([db.listar<any>('convocations', { eq: { active: true } }), db.listar<any>('universities')])
+    return c.map((x) => ({ ...x, nombre: `${u.find((y) => y.id === x.university_id)?.name}, ingreso ${x.year}` })).sort((a, b) => a.nombre.localeCompare(b.nombre))
+  })
+  const [lector, setLector] = useState(false)
+  const [nueva, setNueva] = useState<null | { conv: string; cuando: string; lugar: string; cupo: string }>(null)
+  const [verPasadas, setVerPasadas] = useState(false)
+  const acreditar = (token: string) => hacer(async () => { const x = await db.rpc<any>('acreditar', { p_token: token }); r.recargar(); if (x.repeated) throw new Error(`${x.name} ya estaba acreditado.`) }, 'Presente registrado.')
+  return (
+    <Carga r={r}>{(lista) => {
+      const visibles = lista.filter((s) => verPasadas || !s.closed)
+      return (
+        <>
+          <Encabezado titulo="Charlas informativas" bajada="Al cerrar una charla, quienes no vinieron quedan dados de baja.">
+            <button className="boton agua" onClick={() => setLector(true)}>Acreditar con QR</button>
+            <button className="boton borde" onClick={() => setNueva({ conv: conv.datos?.[0]?.id ?? '', cuando: '', lugar: '', cupo: '40' })}>Nueva charla</button>
+          </Encabezado>
+          <label className="opcion" style={{ maxWidth: 320, marginBottom: 16, alignItems: 'center' }}><input type="checkbox" style={{ marginTop: 0 }} checked={verPasadas} onChange={(ev) => setVerPasadas(ev.target.checked)} />Mostrar también las cerradas</label>
+          <div className="pila">
+            {visibles.map((s) => {
+              const presentes = s.attendees.filter((a: any) => a.attended).length
+              const empezo = new Date(s.starts_at) <= new Date()
+              return (
+                <section key={s.id} className="panel liso">
+                  <div className="fila entre" style={{ padding: 18 }}>
+                    <div><h2>{diaHora(s.starts_at)}</h2><p className="chico tenue" style={{ marginTop: 4 }}>{s.university_name}, ingreso {s.year}. {s.place}</p></div>
+                    <div className="fila">
+                      <span className="chico"><b>{s.attendees.length}</b> de {s.capacity} lugares reservados, <b>{presentes}</b> presentes</span>
+                      {s.closed ? <Sello>Cerrada</Sello> : empezo && <button className="boton peligro chico" disabled={ocupado} onClick={() => confirm(`Al cerrar, ${s.attendees.length - presentes} personas sin acreditar quedan dadas de baja por inasistencia. ¿Cerramos la charla?`) && hacer(async () => { await db.rpc('cerrar_charla', { p_session: s.id }); r.recargar() }, 'Charla cerrada.')}>Cerrar charla</button>}
+                    </div>
+                  </div>
+                  <Tabla filas={s.attendees} clave={(a: any) => a.application_id} vacio={<p className="tenue chico" style={{ padding: '0 18px 18px' }}>Todavía no hay reservas para este turno.</p>} cols={[
+                    { t: 'Persona', v: (a: any) => <b>{a.full_name}</b> }, { t: 'DNI', v: (a: any) => a.dni },
+                    { t: 'Asistencia', v: (a: any) => a.attended ? <Sello k="APROBADO">Presente, {hora(a.checked_in_at)} h</Sello> : a.status === 'BAJA_INASISTENCIA' ? <Sello k="RECHAZADO">Ausente</Sello> : <Sello>Reservó</Sello> },
+                    { t: '', v: (a: any) => !a.attended && a.status === 'CHARLA_RESERVADA' && <button className="boton borde chico" disabled={ocupado} onClick={() => acreditar(a.qr_token)}>Marcar presente</button> },
+                  ]} />
+                </section>
+              )
+            })}
+            {!visibles.length && <div className="panel"><Vacio titulo="No hay charlas abiertas">Creá una con «Nueva charla» para que los pre-aprobados puedan reservar.</Vacio></div>}
+          </div>
+          {lector && <Lector cerrar={() => setLector(false)} alLeer={async (t) => { const x = await db.rpc<any>('acreditar', { p_token: t }); r.recargar(); return x }} />}
+          {nueva && (
+            <Dialogo titulo="Nueva charla" cerrar={() => setNueva(null)}>
+              <form className="pila" onSubmit={(ev) => {
+                ev.preventDefault()
+                hacer(async () => { await db.insertar('info_sessions', { convocation_id: nueva.conv, starts_at: new Date(nueva.cuando).toISOString(), place: nueva.lugar.trim(), capacity: Number(nueva.cupo) }); setNueva(null); r.recargar() }, 'Charla creada.')
+              }}>
+                <Campo etiqueta="Convocatoria">{(p) => <select {...p} required value={nueva.conv} onChange={(ev) => setNueva({ ...nueva, conv: ev.target.value })}>{(conv.datos ?? []).map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}</select>}</Campo>
+                <Campo etiqueta="Día y hora">{(p) => <input {...p} type="datetime-local" required min={hoyISO() + 'T00:00'} value={nueva.cuando} onChange={(ev) => setNueva({ ...nueva, cuando: ev.target.value })} />}</Campo>
+                <Campo etiqueta="Lugar" ayuda="Dirección y aula, o «Encuentro virtual».">{(p) => <input {...p} required minLength={4} value={nueva.lugar} onChange={(ev) => setNueva({ ...nueva, lugar: ev.target.value })} />}</Campo>
+                <Campo etiqueta="Lugares">{(p) => <input {...p} inputMode="numeric" required pattern="[1-9][0-9]*" value={nueva.cupo} onChange={(ev) => setNueva({ ...nueva, cupo: ev.target.value })} style={{ maxWidth: 120 }} />}</Campo>
+                <button className="boton" disabled={ocupado}>Crear charla</button>
+              </form>
+            </Dialogo>
+          )}
+        </>
+      )
+    }}</Carga>
+  )
+}
+
+/** Lector de QR con la cámara. Si no hay cámara o permiso, queda el ingreso manual del código. */
+function Lector({ cerrar, alLeer }: { cerrar: () => void; alLeer: (token: string) => Promise<{ name: string; repeated: boolean }> }) {
+  const avisar = usarAviso()
+  const video = useRef<HTMLVideoElement>(null)
+  const [camara, setCamara] = useState<'pidiendo' | 'lista' | 'sin'>('pidiendo')
+  const [codigo, setCodigo] = useState('')
+  const [ultimo, setUltimo] = useState<{ texto: string; mal?: boolean } | null>(null)
+  const leyendo = useRef(false)
+  const visto = useRef({ token: '', hora: 0 })
+  const procesar = async (token: string) => {
+    if (leyendo.current) return
+    leyendo.current = true
+    try { const x = await alLeer(token); setUltimo({ texto: x.repeated ? `${x.name} ya estaba acreditado.` : `Presente: ${x.name}`, mal: x.repeated }) }
+    catch (err: any) { setUltimo({ texto: err.message, mal: true }) }
+    finally { leyendo.current = false }
+  }
+  useEffect(() => {
+    let flujo: MediaStream | undefined, vivo = true, reloj: ReturnType<typeof setInterval>
+    ;(async () => {
+      try {
+        flujo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } })
+        if (!vivo) return flujo.getTracks().forEach((t) => t.stop())
+        const v = video.current!
+        v.srcObject = flujo; await v.play(); setCamara('lista')
+        const { default: jsQR } = await import('jsqr')
+        const lienzo = document.createElement('canvas'), ctx = lienzo.getContext('2d', { willReadFrequently: true })!
+        reloj = setInterval(() => {
+          if (!v.videoWidth) return
+          lienzo.width = v.videoWidth; lienzo.height = v.videoHeight; ctx.drawImage(v, 0, 0)
+          const r = jsQR(ctx.getImageData(0, 0, lienzo.width, lienzo.height).data, lienzo.width, lienzo.height)
+          // el mismo código no se vuelve a procesar durante unos segundos
+          if (r?.data && (r.data !== visto.current.token || Date.now() - visto.current.hora > 4000)) { visto.current = { token: r.data, hora: Date.now() }; procesar(r.data) }
+        }, 300)
+      } catch { if (vivo) setCamara('sin') }
+    })()
+    return () => { vivo = false; clearInterval(reloj); flujo?.getTracks().forEach((t) => t.stop()) }
+  }, []) // eslint-disable-line
+  return (
+    <Dialogo titulo="Acreditar asistencia" cerrar={cerrar}>
+      <div className="pila">
+        {camara !== 'sin' && <video ref={video} className="camara" muted playsInline aria-label="Cámara para leer el código QR" />}
+        {camara === 'sin' && <p className="nota ambar">No pudimos usar la cámara de este dispositivo. Escribí el código que te dicta la persona o marcala presente desde la lista.</p>}
+        {camara === 'lista' && <p className="chico tenue">Apuntá al código QR que muestra cada persona en su celular.</p>}
+        {ultimo && <p className={'nota ' + (ultimo.mal ? 'rojo' : 'verde')} role="status"><b>{ultimo.texto}</b></p>}
+        <form className="fila" onSubmit={(ev) => { ev.preventDefault(); if (codigo.trim().length < 8) return avisar('El código tiene al menos 8 caracteres.', true); procesar(codigo.trim()).then(() => setCodigo('')) }}>
+          <div className="crece"><Campo etiqueta="O escribí el código">{(p) => <input {...p} value={codigo} onChange={(ev) => setCodigo(ev.target.value)} autoCapitalize="characters" autoComplete="off" />}</Campo></div>
+          <button className="boton" style={{ alignSelf: 'end' }}>Acreditar</button>
+        </form>
+      </div>
+    </Dialogo>
+  )
+}
+
+// ------------------------------------------------------------------ Socioambiental
+const situacion = (x: any): [string, string] =>
+  x.status === 'DICTAMEN_BECABLE' ? ['APROBADO', 'Becable: falta derivar al ingreso'] : x.status === 'DICTAMEN_EN_DUDA' ? ['EN_DUDA', 'En duda: revisar']
+    : x.visited_at ? ['PRE_APROBADO', 'Visitado: falta el dictamen'] : x.dupla ? ['', `Visita el ${x.scheduled_for ? dia(x.scheduled_for) : 'día a coordinar'}`] : ['EN_REVISION', 'Sin dupla asignada']
+export function Socioambiental() {
+  const { db } = usarSesion()
+  const { hacer, ocupado } = usarAccion()
+  const r = usarDatos(() => db.rpc<any[]>('cola_socioambiental'))
+  const [abierto, setAbierto] = useState<any>(null)
+  const [nosis, setNosis] = useState<any[] | null>(null)
+  const importar = (archivo?: File) => archivo && hacer(async () => { setNosis(await db.rpc('cargar_nosis', { p_rows: await leerPlanilla(archivo) })); r.recargar() })
+  return (
+    <Carga r={r}>{(lista) => (
+      <>
+        <Encabezado titulo="Evaluación socioambiental" bajada="Primero, quienes ya fueron visitados y esperan dictamen." />
+        <div className="panel liso">
+          <Tabla filas={lista} clave={(x) => x.id} alAbrir={setAbierto} vacio={<Vacio titulo="No hay evaluaciones en curso">Entran a esta cola quienes acreditan su asistencia a la charla informativa.</Vacio>} cols={[
+            { t: 'Orden', v: (x) => x.orden, num: true },
+            { t: 'Aspirante', v: (x) => <Persona nombre={x.full_name}>{x.locality}{x.zone && `, ${x.zone}`}</Persona> },
+            { t: 'Antes de la visita', v: (x) => <span className="chips"><Sello k={x.docs_ok ? 'APROBADO' : 'EN_REVISION'}>{x.docs_ok ? 'Documentos al día' : 'Faltan documentos'}</Sello><Sello k={x.nosis ? 'APROBADO' : 'EN_REVISION'}>{x.nosis ? 'Nosis cruzado' : 'Sin Nosis'}</Sello></span> },
+            { t: 'Dupla', v: (x) => x.dupla ?? '' },
+            { t: 'Situación', v: (x) => { const [k, t] = situacion(x); return <Sello k={k}>{t}</Sello> } },
+            { t: 'Puntaje', v: (x) => x.score == null ? '' : <>{x.score}{x.desvios > 0 && <><br /><span className="mini" style={{ color: 'var(--ambar)' }}>{x.desvios} {x.desvios === 1 ? 'diferencia' : 'diferencias'}</span></>}</>, num: true },
+          ]} />
+        </div>
+        <section className="panel pila" style={{ marginTop: 20, maxWidth: 760 }}>
+          <h2>Cruce exprés con Nosis</h2>
+          <p className="chico tenue">Subí la planilla de informes (CSV o Excel) con las columnas <b>cuil</b>, <b>ingresos</b> y, si las tenés, <b>situacion</b> y <b>bienes</b>. Se cruza por el CUIL del aspirante o de los integrantes del hogar que declaró, y marca las diferencias antes de coordinar la visita.</p>
+          <div><label className="boton borde">Elegir planilla de Nosis<input type="file" className="sr" accept=".csv,.xlsx" disabled={ocupado} onChange={(ev) => { importar(ev.target.files?.[0]); ev.target.value = '' }} /></label></div>
+          {nosis && <Resultado filas={nosis} />}
+        </section>
+        {abierto && <Evaluacion x={abierto} cerrar={() => setAbierto(null)} recargar={r.recargar} />}
+      </>
+    )}</Carga>
+  )
+}
+
+function Evaluacion({ x, cerrar, recargar }: { x: any; cerrar: () => void; recargar: () => void }) {
+  const { db } = usarSesion()
+  const { hacer, ocupado } = usarAccion()
+  const leg = usarDatos(() => db.rpc<any>('legajo', { p_profile: x.applicant_id }), [x.applicant_id])
+  const vol = usarDatos(() => db.listar<any>('users_profiles', { eq: { role: 'VOLUNTARIO_CAMPO', active: true }, orden: 'full_name' }))
+  const [f, setF] = useState({ v1: x.volunteer_pair_ids?.[0] ?? '', v2: x.volunteer_pair_ids?.[1] ?? '', fecha: x.scheduled_for ?? '' })
+  const todo = () => { leg.recargar(); recargar() }
+  return (
+    <Dialogo titulo={x.full_name} cerrar={cerrar} ancho>
+      <Carga r={leg}>{(d) => {
+        const a = d.postulaciones.find((p: any) => p.id === x.id)
+        if (!a?.socio) return <p className="tenue">Esta evaluación ya no está en curso.</p>
+        return (
+          <div className="pila">
+            <p className="tenue chico">{x.address}, {x.locality}. {a.career_name}, {a.university_name}.</p>
+            {!a.socio.visited_at && (
+              <form className="panel pila" onSubmit={(ev) => { ev.preventDefault(); hacer(async () => { await db.rpc('asignar_dupla', { p_app: x.id, p_v1: f.v1 || null, p_v2: f.v2 || null, p_date: f.fecha || null }); todo() }, 'Dupla asignada. Los voluntarios recibieron el aviso.') }}>
+                <h3>{a.socio.dupla ? 'Cambiar la dupla o la fecha' : 'Asignar dupla y fecha'}</h3>
+                <div className="grilla" style={{ '--min': '170px', '--g': '10px' } as any}>
+                  {(['v1', 'v2'] as const).map((k, i) => (
+                    <Campo key={k} etiqueta={`Voluntario ${i + 1}`}>{(p) => <select {...p} required value={f[k]} onChange={(ev) => setF({ ...f, [k]: ev.target.value })}><option value="">Elegí</option>{(vol.datos ?? []).map((v) => <option key={v.id} value={v.id}>{v.full_name}</option>)}</select>}</Campo>))}
+                  <Campo etiqueta="Fecha de la visita">{(p) => <input {...p} type="date" required min={hoyISO()} value={f.fecha} onChange={(ev) => setF({ ...f, fecha: ev.target.value })} />}</Campo>
+                </div>
+                <div><button className="boton" disabled={ocupado}>Guardar</button></div>
+              </form>
+            )}
+            <EvaluacionSocio key={a.socio.verdict_at ?? a.socio.visited_at ?? 'x'} a={a} recargar={todo} />
+          </div>
+        )
+      }}</Carga>
+    </Dialogo>
+  )
+}
+
+// ------------------------------------------------------------------ Aliados estratégicos
+const TIPOS: Record<string, string> = { COLEGIO: 'Colegio', VICARIA: 'Vicaría', OTRO: 'Otra institución' }
+export function Aliados() {
+  const { db } = usarSesion()
+  const { hacer, ocupado } = usarAccion()
+  const r = usarDatos(() => db.rpc<any[]>('rendimiento_aliados'))
+  const [nuevo, setNuevo] = useState<null | { name: string; kind: string; zone: string; contact_email: string; visita: string }>(null)
+  return (
+    <Carga r={r}>{(lista) => (
+      <>
+        <Encabezado titulo="Aliados estratégicos" bajada="Colegios, vicarías y organizaciones que acercan postulantes.">
+          <button className="boton" onClick={() => setNuevo({ name: '', kind: 'COLEGIO', zone: '', contact_email: '', visita: '' })}>Agregar aliado</button>
+          <Exportar nombre="aliados" titulo="Rendimiento de aliados" columnas={['Aliado', 'Tipo', 'Zona', 'Contacto', 'Referidos', 'Pre-aprobados', 'Fueron a la charla', 'Becados', 'Próxima visita', 'Recordatorio']}
+            filas={() => lista.map((x) => [x.name, TIPOS[x.kind], x.zone, x.contact_email, x.referidos, x.preaprobados, x.asistieron, x.becados, x.visit_dates?.[0] ?? '', x.reminder_sent_at ? dia(x.reminder_sent_at) : ''])} />
+        </Encabezado>
+        <div className="panel liso">
+          <Tabla filas={lista} clave={(x) => x.id} vacio={<Vacio titulo="Todavía no cargaste aliados" />} cols={[
+            { t: 'Aliado', v: (x) => <><b>{x.name}</b><br /><span className="mini tenue">{TIPOS[x.kind]}, {x.zone}. {x.contact_email}</span></> },
+            { t: 'Referidos', v: (x) => x.referidos, num: true }, { t: 'Pre-aprobados', v: (x) => x.preaprobados, num: true },
+            { t: 'Fueron a la charla', v: (x) => x.asistieron, num: true }, { t: 'Becados', v: (x) => x.becados, num: true },
+            { t: 'Próxima visita', v: (x) => x.visit_dates?.[0] ? dia(x.visit_dates[0]) : 'Sin fecha' },
+            { t: 'Recordatorio', v: (x) => x.reminder_sent_at ? <span className="chico">Enviado el {dia(x.reminder_sent_at)}</span>
+              : <button className="boton borde chico" disabled={ocupado} onClick={() => hacer(async () => { await db.actualizar('partner_schools', x.id, { reminder_sent_at: new Date().toISOString() }); r.recargar() }, 'Recordatorio registrado.')}>Registrar envío</button> },
+          ]} />
+        </div>
+        <p className="mini tenue" style={{ marginTop: 10 }}>El recordatorio se registra a mano: el envío automático de correos a los aliados todavía no está conectado.</p>
+        {nuevo && (
+          <Dialogo titulo="Agregar aliado" cerrar={() => setNuevo(null)}>
+            <form className="pila" onSubmit={(ev) => {
+              ev.preventDefault()
+              hacer(async () => { await db.insertar('partner_schools', { name: nuevo.name.trim(), kind: nuevo.kind, zone: nuevo.zone.trim(), contact_email: nuevo.contact_email.trim(), visit_dates: nuevo.visita ? `{${nuevo.visita}}` : '{}' }); setNuevo(null); r.recargar() }, 'Aliado agregado.')
+            }}>
+              <Campo etiqueta="Nombre de la institución">{(p) => <input {...p} required minLength={3} value={nuevo.name} onChange={(ev) => setNuevo({ ...nuevo, name: ev.target.value })} />}</Campo>
+              <div className="grilla" style={{ '--min': '150px', '--g': '10px' } as any}>
+                <Campo etiqueta="Tipo">{(p) => <select {...p} value={nuevo.kind} onChange={(ev) => setNuevo({ ...nuevo, kind: ev.target.value })}>{Object.entries(TIPOS).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select>}</Campo>
+                <Campo etiqueta="Zona">{(p) => <input {...p} required value={nuevo.zone} onChange={(ev) => setNuevo({ ...nuevo, zone: ev.target.value })} />}</Campo>
+              </div>
+              <Campo etiqueta="Correo de contacto">{(p) => <input {...p} type="email" required value={nuevo.contact_email} onChange={(ev) => setNuevo({ ...nuevo, contact_email: ev.target.value })} />}</Campo>
+              <Campo etiqueta="Próxima visita (opcional)">{(p) => <input {...p} type="date" value={nuevo.visita} onChange={(ev) => setNuevo({ ...nuevo, visita: ev.target.value })} />}</Campo>
+              <button className="boton" disabled={ocupado}>Agregar</button>
+            </form>
+          </Dialogo>
+        )}
+      </>
+    )}</Carga>
+  )
+}
+
+// ------------------------------------------------------------------ Indicadores de origen
+const ORIGEN: [string, string][] = [['escuela', 'Por escuela'], ['zona', 'Por zona'], ['canal', 'Por canal de llegada']]
+export function Indicadores() {
+  const { db } = usarSesion()
+  const r = usarDatos(() => db.rpc<any[]>('indicadores_origen'))
+  const [dim, setDim] = useState('escuela')
+  return (
+    <Carga r={r}>{(todo) => {
+      const filas = todo.filter((x) => x.dim === dim)
+      const max = Math.max(1, ...filas.map((x) => x.personas))
+      const nombre = (x: any) => (dim === 'canal' ? CANALES[x.clave] ?? x.clave : x.clave)
+      return (
+        <>
+          <Encabezado titulo="De dónde vienen" bajada="De dónde vienen postulantes y becados.">
+            <Exportar nombre="origen" titulo="Indicadores de origen" columnas={['Dimensión', 'Grupo', 'Personas', 'Postularon', 'Pre-aprobados', 'Becados']} filas={() => todo.map((x) => [x.dim, x.dim === 'canal' ? CANALES[x.clave] ?? x.clave : x.clave, x.personas, x.postulantes, x.preaprobados, x.becados])} />
+          </Encabezado>
+          <Pestanas opciones={ORIGEN as any} valor={dim} cambiar={setDim} />
+          <div className="panel liso">
+            <Tabla filas={filas} clave={(x) => x.clave} vacio={<Vacio titulo="Sin datos todavía" />} cols={[
+              { t: dim === 'escuela' ? 'Escuela' : dim === 'zona' ? 'Zona' : 'Canal', v: (x) => <><b>{nombre(x)}</b><div style={{ marginTop: 6, maxWidth: 260 }}><Medidor valor={x.personas} meta={max} /></div></> },
+              { t: 'Personas', v: (x) => x.personas, num: true }, { t: 'Postularon', v: (x) => x.postulantes, num: true },
+              { t: 'Pre-aprobados', v: (x) => x.preaprobados, num: true }, { t: 'Becados', v: (x) => x.becados, num: true },
+              { t: 'Becados sobre el total', v: (x) => Math.round((100 * x.becados) / x.personas) + ' %', num: true },
+            ]} />
+          </div>
+        </>
+      )
+    }}</Carga>
+  )
+}
