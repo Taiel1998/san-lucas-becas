@@ -97,6 +97,13 @@ await Promise.all([
     await a.boton('Borrar lo cargado'); await a.boton('Borrar'); await a.ve('Se borró de este teléfono.')
     assert.equal(await a.p.getByText('ya no está asignada').count(), 0); assert.equal(await a.guardado(), null)
   }),
+  ...[['', 3600], [', con la sesión ya vencida', -60]].map(([caso, resta]) => prueba(`cerrar sesión sin señal${caso}: la cuenta no reaparece al volver la conexión`, async (a) => {
+    await a.p.evaluate((resta) => { for (const k of Object.keys(localStorage).filter((k) => k.startsWith('sb-'))) localStorage.setItem(k, JSON.stringify({ ...JSON.parse(localStorage.getItem(k)), expires_at: Math.floor(Date.now() / 1000) + resta })) }, resta)
+    a.s.modo = 'corte'; await a.ctx.setOffline(true); await a.p.getByRole('button', { name: 'Cerrar sesión' }).click()   // sin 'corte', el servicio simulado contesta igual
+    await a.p.getByText('Mis visitas').first().waitFor({ state: 'detached' })
+    assert.deepEqual(await a.p.evaluate(() => Object.keys(localStorage).filter((k) => /^sb-|sesion|perfil|copia/.test(k))), [], 'no queda ninguna sesión en el teléfono')
+    a.s.modo = 'anda'; await a.ctx.setOffline(false); await a.p.goto(BASE + '#/ingresar'); await a.p.reload(); await a.p.getByLabel('Clave').waitFor(); assert.equal(await a.p.getByText('Mis visitas').count(), 0)
+  })),
   prueba('la aplicación se abre sin señal, con las visitas y el formulario', async (a) => {
     await a.p.evaluate(() => navigator.serviceWorker.ready); await a.p.reload(); await a.ve('Kevin Prueba'); await a.p.waitForTimeout(1000)
     await a.ctx.setOffline(true); await a.p.reload(); await a.ve('Sin conexión.'); await a.ve('Kevin Prueba')
@@ -107,5 +114,5 @@ await Promise.all([
   }),
 ])
 await navegador.close(); servidor.kill()
-console.log(mal ? `\n${mal} de 7 fallaron.` : '\n7 pruebas de señal, sin errores.')
+console.log(mal ? `\n${mal} de 9 fallaron.` : '\n9 pruebas de señal, sin errores.')
 process.exit(mal ? 1 : 0)

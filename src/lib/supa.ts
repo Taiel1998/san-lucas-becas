@@ -43,7 +43,13 @@ export function crearSupabase(url: string, clave: string): Backend {
       ok(await sb.auth.updateUser({ password }) as any)
     },
     async cambiarClave(password) { ok(await sb.auth.updateUser({ password }) as any) },
-    async salir() { localStorage.removeItem(K_SESION); await sb.auth.signOut() },
+    // Salir no depende de la señal: el teléfono puede ser compartido. Se cierra solo esta sesión, no la de
+    // otros dispositivos; si el servicio no contesta en 2 segundos, sigue avisándole por detrás.
+    async salir() {
+      localStorage.removeItem(K_SESION)
+      await Promise.race([sb.auth.signOut({ scope: 'local' }), new Promise((r) => setTimeout(r, 2000))])
+      for (const k of Object.keys(localStorage)) if (/^sb-.+-auth-token/.test(k)) localStorage.removeItem(k)
+    },
     async rpc(fn, args = {}) {
       conSenal()
       const filas = args.p_rows

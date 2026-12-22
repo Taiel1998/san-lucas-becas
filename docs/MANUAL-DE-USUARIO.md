@@ -8,7 +8,7 @@ Las capturas son de la aplicación en modo demo, con personas ficticias.
 
 **Entrar.** Desde la portada, «Ingresar». Se entra con correo y clave. Con «Mostrar» se ve lo que se está escribiendo.
 
-**Recuperar la clave.** En la pantalla de ingreso, «Olvidé mi clave». Llega un código de 6 números al correo y con ese código se elige una clave nueva.
+**Recuperar la clave.** En la pantalla de ingreso, «Olvidé mi clave». Llega un código de 6 números al correo y con ese código se elige una clave nueva. Si el correo trae un enlace en vez de un código, hay que tocarlo y elegir la clave en la pantalla que se abre.
 
 **Crear una cuenta.** Solo hace falta para postularse: «Empezar mi postulación», nombre y apellido, correo y una clave de al menos 8 caracteres. Llega un código de 6 números al correo, que se escribe para activar la cuenta. Si el correo quedó mal escrito, se corrige con «Cambiar el correo».
 

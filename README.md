@@ -49,7 +49,7 @@ Dos cosas a tener en cuenta en modo demo: los datos viven solo en ese navegador 
 | `npm run preview` | Sirve lo compilado en <http://localhost:4173> |
 | `npm test` | 89 pruebas de la base: reglas de negocio y permisos |
 | `npm run e2e` | 15 flujos de punta a punta en el navegador (necesita `npm run build` antes) |
-| `npm run e2e:senal` | 7 pruebas de las visitas con mala señal, sobre la versión que usa Supabase |
+| `npm run e2e:senal` | 9 pruebas de las visitas y la sesión con mala señal, sobre la versión que usa Supabase |
 | `npm run verificar` | Todo lo anterior, en orden |
 | `npm run documentos` | Arma los PDF de `docs/pdf` a partir de los manuales |
 | `./scripts/supabase-local.sh` | Los mismos flujos contra un Supabase completo en Docker |
