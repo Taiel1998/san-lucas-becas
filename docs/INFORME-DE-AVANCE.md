@@ -5,11 +5,11 @@
 
 ## En una línea
 
-Los dos módulos de la especificación están construidos y funcionan de punta a punta en un modo demo con datos ficticios. Falta ponerlos en línea sobre Supabase y reemplazar los valores de ejemplo por los datos reales de la Fundación.
+Tenemos una primera versión de los dos módulos de la especificación funcionando en un modo demo con datos de prueba. Todavía la estamos revisando y puliendo, y quedan pendientes la puesta en línea sobre Supabase y la carga de los datos reales de la Fundación.
 
 ## Funcionalidades desarrolladas
 
-Todo lo que sigue se puede probar hoy con las cuentas de demo y está cubierto por pruebas automáticas.
+Lo que sigue está en una primera versión que se puede probar hoy con las cuentas de demo y tiene pruebas automáticas. Seguimos revisando cada pantalla.
 
 **Módulo 1, seguimiento de becados (prioridad 1)**
 
@@ -37,7 +37,7 @@ Todo lo que sigue se puede probar hoy con las cuentas de demo y está cubierto p
 
 - **8 perfiles** con permisos aplicados en la base de datos (seguridad por fila en las 30 tablas) y auditoría que no se puede modificar.
 - Cronograma del programa, convocatorias y carreras, umbrales configurables, usuarios y perfiles.
-- **Identidad visual de la Fundación:** logo y paleta de la Pastoral San Lucas en toda la plataforma. Diseño pensado primero para celular, con poco texto e íconos.
+- **Identidad visual de la Fundación, en una primera versión:** logo y paleta de la Pastoral San Lucas en toda la plataforma. Diseño pensado primero para celular, con poco texto e íconos.
 - **76 pruebas automáticas** de reglas y permisos y **12 flujos de punta a punta** en el navegador. Todas pasan.
 
 ## Así se ve hoy
@@ -58,10 +58,11 @@ Todo lo que sigue se puede probar hoy con las cuentas de demo y está cubierto p
 
 ## Pendiente
 
+- **Ajustes de diseño y de experiencia de uso (UX/UI)** en varias pantallas: todavía no las revisamos todas en detalle y queremos mejorarlas con lo que surja de las pruebas con usuarios.
 - Cargar los **datos reales**: columnas de las planillas de la Fundación, umbrales de alerta, cupos, carreras y lista de aliados. Hoy son valores de ejemplo y se cambian desde la pantalla de configuración.
 - Adjuntar el PDF del informe Nosis, ubicar domicilios con un servicio de mapas (hoy se usa una lista de localidades) y recordatorios automáticos a los aliados.
 - Pruebas con usuarios reales de cada perfil, prueba del lector de QR en celulares y prueba con el volumen esperado (más de 600 aspirantes por año).
-- Manual final y capacitación.
+- Versión final de los manuales y capacitación.
 
 ## Dificultades y desafíos
 
@@ -73,10 +74,9 @@ Todo lo que sigue se puede probar hoy con las cuentas de demo y está cubierto p
 
 ## Próximos pasos
 
-1. Crear el proyecto en Supabase, aplicar las migraciones y probar el acceso por correo (fines de diciembre).
-2. Recibir por medio de Juan las planillas y definiciones de la Fundación, e importar los becados históricos (primera quincena de enero).
-3. Probar con una persona de cada perfil y ajustar (segunda quincena de enero).
-4. Cerrar manuales y capacitación antes del 31 de enero. Demo presencial el 5 de febrero de 2027.
+1. Primera quincena de enero: crear el proyecto en Supabase, aplicar las migraciones, probar el acceso por correo y cargar los datos de la Fundación (planillas y definiciones que esperamos recibir por medio de Juan, y los becados históricos).
+2. Segunda quincena de enero: probar con una persona de cada perfil, hacer los ajustes de diseño y de uso, y cerrar los manuales y la capacitación. Todo antes del 31 de enero.
+3. Demo presencial el 5 de febrero de 2027.
 
 ## Qué se entrega con este informe
 

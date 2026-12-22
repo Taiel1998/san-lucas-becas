@@ -2,7 +2,7 @@
 
 Plataforma para la **Fundación Pastoral Universitaria San Lucas**: lleva a cada persona desde la preinscripción a la beca hasta su renovación, en un solo sistema. Desarrollo del **equipo 1, Impulso**, para la competencia UADE.
 
-Estado al 22 de diciembre de 2026: los dos módulos funcionan en modo demo, con datos ficticios. Falta la puesta en línea sobre Supabase. El detalle está en [docs/INFORME-DE-AVANCE.md](docs/INFORME-DE-AVANCE.md).
+Estado al 22 de diciembre de 2026: hay una primera versión de los dos módulos funcionando en modo demo, con datos ficticios, todavía en revisión. Faltan la puesta en línea sobre Supabase, los datos reales y ajustes de diseño. El detalle está en [docs/INFORME-DE-AVANCE.md](docs/INFORME-DE-AVANCE.md).
 
 ## Probarla en dos minutos
 
