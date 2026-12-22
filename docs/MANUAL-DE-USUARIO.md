@@ -6,17 +6,27 @@ Las capturas son de la aplicación en modo demo, con personas ficticias.
 
 ## Para empezar
 
-**Entrar.** Desde la portada, «Ingresar». Se entra con correo y clave.
+**Entrar.** Desde la portada, «Ingresar». Se entra con correo y clave. Con «Mostrar» se ve lo que se está escribiendo.
 
-**Crear una cuenta.** Solo hace falta para postularse: «Empezar mi postulación», nombre y apellido, correo y una clave de al menos 8 caracteres. Llega un código de 6 números al correo, que se escribe para activar la cuenta.
+**Recuperar la clave.** En la pantalla de ingreso, «Olvidé mi clave». Llega un código de 6 números al correo y con ese código se elige una clave nueva.
+
+**Crear una cuenta.** Solo hace falta para postularse: «Empezar mi postulación», nombre y apellido, correo y una clave de al menos 8 caracteres. Llega un código de 6 números al correo, que se escribe para activar la cuenta. Si el correo quedó mal escrito, se corrige con «Cambiar el correo».
 
 **Quién da los demás perfiles.** Tutores, voluntarios, referentes de universidad y aliados crean su cuenta igual que cualquier persona y después la Fundación les asigna el perfil desde «Usuarios».
 
-**En el celular.** Las secciones principales están en la barra de abajo. El resto, en «Más».
+**En el celular.** Las secciones principales están en la barra de abajo. El resto, en «Más». La plataforma se puede instalar: en el menú del navegador, «Agregar a la pantalla de inicio» o «Instalar aplicación». Queda con su ícono, como cualquier aplicación.
+
+**Si falta un dato,** el mensaje aparece debajo del campo y la pantalla va sola al primero que hay que corregir.
 
 **Avisos.** La campana, arriba a la derecha, junta los avisos: una alerta nueva, un documento para corregir, una visita asignada.
 
+**La portada** muestra el recorrido, un video corto, las convocatorias abiertas y un **buscador de carreras**: se escribe una carrera o se elige una universidad y se ve dónde hay beca.
+
 ![Portada](capturas/01-portada.png)
+
+![Buscador de carreras](capturas/01b-buscador-de-carreras.png)
+
+![Recuperar la clave](capturas/01c-recuperar-clave.png)
 
 ---
 
@@ -28,7 +38,7 @@ Al entrar por primera vez se elige la **universidad** y la **carrera**, y se cue
 
 1. **Tus datos:** DNI, CUIL, fecha de nacimiento, nacionalidad, teléfono y domicilio.
 2. **Tus estudios:** escuela, promedio y situación del secundario.
-3. **Tu hogar:** cuántas personas viven en la casa, ingresos y gastos, y quiénes son las personas adultas.
+3. **Tu hogar:** cuántas personas viven en la casa, ingresos y gastos, y quiénes son las personas adultas. Los montos van en pesos: «950.000» y «950000» valen lo mismo.
 4. **Test de lectura.**
 5. **Revisar y enviar.**
 
@@ -58,7 +68,7 @@ En «Documentos» se sube cada archivo pedido (PDF, JPG o PNG, hasta 5 MB). La F
 
 ### 5. Charla informativa
 
-La charla es **obligatoria**. En «Charla» se elige un turno y aparece un **código QR** para mostrar en la entrada. Si no se puede escanear, alcanza con decir el número de 8 caracteres que figura debajo.
+La charla es **obligatoria**. En «Charla» se elige un turno y aparece un **código QR** para mostrar en la entrada. Si no se puede escanear, alcanza con decir el código de 8 caracteres que figura debajo. Dos días antes llega un recordatorio.
 
 ![Reserva con código QR](capturas/06-charla-qr.png)
 
@@ -120,6 +130,8 @@ El tutor ve solo lo académico. Los datos socioeconómicos y de acompañamiento 
 
 «Mi célula» muestra una tarjeta por cada becado que acompaña. Al abrirla se ven sus alertas, su último reporte y la **bitácora**, donde se registra cada contacto: entrevista, llamado, visita o derivación.
 
+Cuando la Fundación abre un plan de intervención para uno de sus becados, el voluntario recibe un aviso y lo ve en la alerta.
+
 Las notas son privadas. Al marcar «Pido una derivación psicosocial» se avisa a la Fundación como alerta crítica.
 
 ![Bitácora pastoral](capturas/51-bitacora-pastoral.png)
@@ -128,7 +140,7 @@ Las notas son privadas. Al marcar «Pido una derivación psicosocial» se avisa 
 
 ## Voluntariado socioambiental
 
-«Mis visitas» lista las entrevistas asignadas, con dirección, fecha y compañero de dupla.
+«Mis visitas» lista las entrevistas asignadas, con dirección, fecha y compañero de dupla. Al tocar la dirección se abre el mapa. Debajo quedan las visitas ya enviadas.
 
 El **relevamiento** se completa en la casa, desde el celular: vivienda, personas que conviven, ingresos y gastos que la familia pueda mostrar, y la opinión de la dupla.
 
@@ -148,7 +160,7 @@ El **relevamiento** se completa en la casa, desde el celular: vivienda, personas
 Lista a los aspirantes que ya pasaron por la charla. Al abrir a cada uno:
 
 - se marca **lo que la universidad recibió** (inscripción, documentación, título, carta de recomendación) y, si falta algo, se escribe qué. El aspirante lo lee en su tablero;
-- se cargan las **notas del ingreso** y la condición final. Las notas también se pueden subir desde una planilla.
+- se cargan las **notas del ingreso** y la condición final. Las notas también se pueden subir desde una planilla, con un modelo para descargar.
 
 Al marcar que aprobó el ingreso, la persona pasa a ser becada si la convocatoria tiene cupo.
 
@@ -156,7 +168,9 @@ Al marcar que aprobó el ingreso, la persona pasa a ser becada si la convocatori
 
 ### Becados
 
-Al cierre de cada cuatrimestre se confirma la **regularidad** de cada becado, con sus materias aprobadas y su promedio. Es uno de los tres requisitos de la renovación.
+Al cierre de cada cuatrimestre se confirma la **regularidad** de cada becado, con sus materias aprobadas y su promedio. Es uno de los tres requisitos de la renovación. Se hace de a una persona o con una planilla para todas juntas.
+
+![Regularidad con planilla](capturas/33-regularidad-por-planilla.png)
 
 La universidad ve solo a sus aspirantes y becados, y nunca datos socioeconómicos.
 
@@ -180,7 +194,7 @@ El buscador de arriba encuentra por nombre (con o sin tildes), DNI o correo. El 
 
 Reúne todo sobre una persona en cuatro pestañas:
 
-- **Resumen:** situación actual, alertas abiertas, camino a la renovación y datos personales.
+- **Resumen:** situación actual, alertas abiertas, camino a la renovación y datos personales. Desde acá se cambian los acompañantes y se registra un egreso o una baja.
 - **Postulación:** lo que declaró, pre-filtro, documentos, charla, evaluación socioambiental e ingreso.
 - **Seguimiento:** reportes, fichas del tutor, bitácora, alertas resueltas y renovaciones.
 - **Historial:** cada cambio de etapa, con fecha y quién lo hizo.
@@ -188,6 +202,8 @@ Reúne todo sobre una persona en cuatro pestañas:
 ![Legajo, postulación](capturas/11-legajo-postulacion.png)
 
 ![Legajo, historial](capturas/32-legajo-historial.png)
+
+![Registrar un egreso](capturas/63-egreso.png)
 
 ### Tablero
 
@@ -197,13 +213,19 @@ Cuántos becados siguen en carrera, la comparación de **UADE frente a las demá
 
 ### Alertas
 
-La bandeja ordena las alertas abiertas, las críticas primero. Se generan solas con cada reporte, ficha o novedad de la universidad. Para cerrar una se escribe cómo se resolvió. «Buscar reportes vencidos» recalcula los semáforos.
+La bandeja agrupa las alertas abiertas por persona, las críticas primero. Se generan solas con cada reporte, ficha o novedad de la universidad.
+
+- **«Abrir plan»** (o «Abrir seguimiento», en las preventivas): qué se va a hacer, quién lo lleva y cuándo se revisa.
+- **«Resolver»:** cierra la alerta. Hay que escribir cómo se resolvió, y queda en el legajo.
+- **«Buscar reportes vencidos»:** recalcula los semáforos.
 
 ![Alertas tempranas](capturas/60-alertas.png)
 
+![Plan de intervención](capturas/62-plan-de-intervencion.png)
+
 ### Renovaciones
 
-«Abrir renovaciones» genera el checklist de cada becado para el ciclo. Para cada uno se ven los tres requisitos (documentación aprobada, regularidad confirmada, sin alertas críticas) y se resuelve: renovada, renovada con condición, no renovada o baja voluntaria.
+«Abrir renovaciones» genera el checklist de cada becado para el ciclo. Antes de hacerlo pide confirmación, porque avisa a todos. Para cada uno se ven los tres requisitos (documentación aprobada, regularidad confirmada, sin alertas críticas) y se resuelve: renovada, renovada con condición, no renovada o baja voluntaria.
 
 Con «renovada con condición» se puede **emitir una carta de excepción académica**, que se descarga en PDF lista para firmar.
 
@@ -217,31 +239,37 @@ Para cargar las cohortes que hoy están en planillas. Se descarga la plantilla, 
 
 ### Aspirantes
 
-Muestra todas las postulaciones con un embudo por etapa. Sirve para revisar documentos, descargar la base de re-contacto y enviar el recordatorio de documentación pendiente.
+Muestra todas las postulaciones con un embudo por etapa. Al tocar una etapa se filtra la lista. Sirve para revisar documentos, descargar la base de re-contacto y enviar el recordatorio de documentación pendiente. «Recordar documentación» dice antes a cuántas personas les va a llegar.
 
 ![Aspirantes](capturas/8-aspirantes.png)
 
 ### Charlas
 
-Se crean los turnos y se acredita a quienes llegan: con la cámara («Acreditar con QR»), escribiendo el código corto o con «Marcar presente». Al acreditar se habilitan la evaluación socioambiental y la carga de la universidad. Al cerrar la charla, quienes no asistieron quedan dados de baja.
+Se crean los turnos y se acredita a quienes llegan: con la cámara («Acreditar con QR»), escribiendo el código corto o con «Marcar presente». Al acreditar se habilitan la evaluación socioambiental y la carga de la universidad. «Recordar a los inscriptos» les manda un aviso. Al cerrar la charla, quienes no asistieron quedan dados de baja: la pantalla dice cuántos son y pide confirmación.
 
 ![Acreditación](capturas/12-acreditacion.png)
 
 ### Socioambiental
 
-La cola ordena primero a quienes ya fueron visitados y esperan dictamen. Para cada aspirante se asigna la dupla y la fecha, se carga la planilla de Nosis y, después de la visita, se ve el **cruce entre lo declarado, Nosis y lo relevado**, con las diferencias marcadas y un puntaje sugerido. El dictamen final lo decide la Fundación.
+La cola ordena primero a quienes ya fueron visitados y esperan dictamen. Para cada aspirante se asigna la dupla y la fecha, se carga la planilla de Nosis, se puede adjuntar el informe en PDF (lo ve solo la Fundación) y, después de la visita, se ve el **cruce entre lo declarado, Nosis y lo relevado**, con las diferencias marcadas y un puntaje sugerido. El dictamen final lo decide la Fundación.
 
 ![Evaluación socioambiental](capturas/22-evaluacion-socioambiental.png)
 
 ### Programa
 
-- **Aliados:** instituciones, personas derivadas y recordatorios.
+- **Aliados:** instituciones, personas derivadas, resultados de años anteriores, agenda de visitas y recordatorio anual.
 - **Indicadores:** de qué escuela, zona y canal vienen postulantes y becados.
 - **Cronograma:** fases del ciclo y tareas del equipo.
+
+En el grupo «Administración» del menú:
+
 - **Convocatorias:** fechas, cupos, reglas del pre-filtro y carreras con beca.
-- **Configuración:** umbrales del semáforo, matriz socioambiental y períodos de seguimiento.
+- **Configuración:** umbrales del semáforo, matriz socioambiental, video de la portada y períodos de seguimiento.
 - **Usuarios:** asignación de perfiles.
-- **Auditoría:** registro de cada alta y cada cambio. No se puede editar.
+- **Importar:** la carga histórica que se explica más arriba.
+- **Auditoría:** registro de cada alta y cada cambio, con el valor de antes y el de después. No se puede editar.
+
+![Agenda de un aliado](capturas/8b-aliado-agenda.png)
 
 ![Cronograma](capturas/8-cronograma.png)
 
@@ -251,7 +279,7 @@ La cola ordena primero a quienes ya fueron visitados y esperan dictamen. Para ca
 
 ## Preguntas frecuentes
 
-**Olvidé mi clave.** Todavía no hay recuperación de clave en modo demo. En la versión en línea se hará desde la pantalla de ingreso.
+**Olvidé mi clave.** Se recupera desde la pantalla de ingreso, con «Olvidé mi clave». En la demo el código aparece en pantalla; en línea llega por correo.
 
 **Subí un documento equivocado.** Mientras no esté aprobado se puede reemplazar desde «Documentos».
 

@@ -23,7 +23,7 @@ const opciones = { locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires'
 async function grabar(nombre, tam, guion) {
   const ctx = await navegador.newContext({ ...opciones, viewport: { width: tam.w, height: tam.h }, recordVideo: { dir: TMP, size: { width: tam.w, height: tam.h } }, ...(tam === CEL ? { isMobile: true, hasTouch: true, deviceScaleFactor: 2 } : {}) })
   const t0 = Date.now()
-  const p = await ctx.newPage()
+  const p = await ctx.newPage(); p.setDefaultTimeout(8000)
   const escenas = []
   // El video arranca unas décimas después que el reloj: se deja aire antes y después de cada escena para que el corte no muestre la pantalla siguiente.
   const escena = async (texto, f, extra = {}) => { await espera(p, 500); const ini = Date.now() - t0; await f(); escenas.push({ ...extra, texto, ini, dur: Date.now() - t0 - ini }); await espera(p, 800) }
@@ -46,7 +46,7 @@ const celular = await grabar('celular', CEL, async ({ p, escena, entrar, salir, 
   await escena('Postulante: se inscribe desde el celular, rinde un test de lectura con tiempo, sube sus documentos y reserva la charla con su código QR.', async () => {
     await espera(p, 1500); await bajar(260, 1200); await espera(p, 500)
     await ir('/charla'); await espera(p, 700)
-    await p.getByRole('button', { name: 'Reservar', exact: true }).first().click(); await p.getByAltText('Código QR de tu reserva').waitFor(); await espera(p, 400)
+    await p.getByRole('button', { name: /^Reservar: / }).first().click(); await p.getByAltText('Código QR de tu reserva').waitFor(); await espera(p, 400)
     await bajar(170, 800); await espera(p, 2000)
   }, { titulo: 'Postulante', puntos: ['Formulario en 5 pasos con guardado automático', 'Test de lectura cronometrado', 'Pre-filtro con respuesta en el momento', 'Charla con código QR'] })
   await salir(); await entrar('campo@demo.test')
@@ -74,10 +74,10 @@ const escritorio = await grabar('escritorio', ESC, async ({ p, escena, entrar, s
     await p.getByRole('tab', { name: 'Seguimiento' }).click(); await espera(p, 1200); await bajar(280, 1000); await espera(p, 900)
   })
   await ir('/alertas')
-  await escena('Alertas tempranas automáticas: ritmo de materias, promedio, asistencia, ánimo y diferencias con el tutor.', async () => { await espera(p, 1900); await bajar(260, 1100); await espera(p, 800) })
-  await ir('/socioambiental')
+  await escena('Alertas tempranas automáticas, agrupadas por persona. Cada una se atiende con un plan: qué se hace, quién y cuándo se revisa.', async () => { await espera(p, 1900); await p.getByRole('button', { name: /^Abrir plan: / }).first().click(); await espera(p, 2100) })
+  await p.keyboard.press('Escape'); await ir('/socioambiental')
   await escena('Evaluación socioambiental: cruce entre lo declarado, Nosis y la visita, con puntaje y dictamen sugerido.', async () => {
-    await espera(p, 1000); await p.locator('tr', { hasText: 'Emanuel Cáceres' }).click(); await p.getByRole('dialog').getByText('Tabulación sugerida').waitFor(); await espera(p, 3700)
+    await espera(p, 1000); await p.locator('tr', { hasText: 'Emanuel Cáceres' }).click(); await p.getByRole('dialog').getByText('Puntaje sugerido').waitFor(); await espera(p, 3700)
   })
   await p.keyboard.press('Escape'); await ir('/aspirantes')
   await escena('Aspirantes: pre-filtro automático, documentos, charla con QR, ingreso y base de re-contacto.', async () => { await espera(p, 2900) })
@@ -135,8 +135,8 @@ await clip(escritorio, 0)
 for (let i = 0; i < celular.escenas.length; i++) await clip(celular, i)
 for (let i = 1; i < escritorio.escenas.length; i++) await clip(escritorio, i)
 await placa('cierre', 6.5, `<div class="placa" style="padding-top:64px"><small>Dónde estamos</small><div class="cols" style="gap:22px">
-  <div><h2>Funciona hoy</h2><ul><li>Seguimiento de becados, alertas y renovaciones</li><li>Convocatoria completa, de la inscripción al ingreso</li><li>Legajo único por persona</li><li>8 perfiles con permisos en la base de datos</li><li>76 pruebas de la base y 12 flujos de punta a punta</li></ul></div>
-  <div class="a"><h2>En desarrollo</h2><ul><li>Puesta en línea sobre Supabase</li><li>Envío real de correos y recordatorios</li><li>Ajuste de umbrales, cupos y carreras con los datos de la Fundación</li></ul></div>
+  <div><h2>Funciona hoy</h2><ul><li>Seguimiento de becados, alertas y renovaciones</li><li>Convocatoria completa, de la inscripción al ingreso</li><li>Legajo único por persona</li><li>8 perfiles con permisos en la base de datos</li><li>89 pruebas de la base y 15 recorridos completos</li></ul></div>
+  <div class="a"><h2>En desarrollo</h2><ul><li>Publicación del sitio: la base ya está en Supabase</li><li>Envío real de correos y recordatorios</li><li>Ajuste de umbrales, cupos y carreras con los datos de la Fundación</li></ul></div>
   <div class="p"><h2>Próximos pasos</h2><ul><li>Cargar las planillas históricas reales</li><li>Prueba con usuarios de cada perfil</li><li>Capacitación y manuales finales</li><li>Demo del 5 de febrero</li></ul></div></div>
   <div class="pie">${marca}<span>San Lucas Becas. Equipo 1, Impulso.</span></div></div>`)
 await navegador.close()

@@ -15,7 +15,7 @@ Para quien va a mantener, revisar o poner en línea San Lucas Becas. El uso de c
 | Archivo | `src/lib/local.ts` | `src/lib/supa.ts` |
 | Base | PGlite, PostgreSQL dentro del navegador | PostgreSQL de Supabase |
 | Se activa | Sin variables de entorno | Con `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY` |
-| Estado | Probado | Escrito, sin probar |
+| Estado | Probado | Probado con Supabase en una computadora; falta recorrer cada perfil en el sitio publicado |
 
 Los dos modos ejecutan **los mismos archivos SQL**. Por eso lo que se prueba en la demo (reglas, permisos, auditoría) es el mismo código que va a producción. Lo que cambia es lo que rodea a la base: autenticación, almacenamiento de archivos y envío de correos.
 
@@ -31,6 +31,15 @@ La plataforma usa la identidad de la Fundación Pastoral Universitaria San Lucas
 - **Semáforo.** Verde, amarillo y rojo se reservan para el nivel de riesgo. El verde del semáforo es más amarillo que el de la marca para que no se confundan, y siempre va acompañado de texto.
 - **Tipografía.** Archivo, angosta y firme en los títulos como en el logo, y Faustina para los textos de lectura larga.
 
+### Criterios de uso
+
+- **Letra** de 17 px de base y 15 px de mínimo. Solo los nombres del menú y los números de los avisos son más chicos.
+- **Botones y campos** de 44 px de alto o más, con contraste de nivel AA.
+- **Un error se muestra junto a su campo**, y el cursor va al primero que falta. Lo resuelve el componente `Form` de `ui.tsx`: `revisar` valida antes de enviar y `ubicar` lleva cada error de la base a su campo.
+- **Una acción masiva o definitiva se confirma** con `Confirmar`, que dice a cuántas personas alcanza y qué pasa después.
+- **Tablas.** Hasta 860 px de ancho cada fila se muestra como una ficha. Las columnas marcadas `pc` solo aparecen en pantallas más anchas.
+- **Menú.** Barra inferior hasta 959 px, columna de íconos hasta 1239 px y menú completo desde ahí.
+
 ## 3. Tecnología
 
 | Capa | Herramienta |
@@ -39,7 +48,8 @@ La plataforma usa la identidad de la Fundación Pastoral Universitaria San Lucas
 | Datos | PostgreSQL: Supabase en producción, PGlite en la demo |
 | Archivos | jsPDF (PDF), read-excel-file y write-excel-file (Excel), PapaParse (CSV) |
 | QR | qrcode para generarlo, jsQR para leerlo con la cámara |
-| Pruebas | Vitest sobre PGlite, Playwright para los recorridos en navegador |
+| Pruebas | Vitest sobre PGlite, Playwright para los recorridos en navegador, Supabase en Docker |
+| Publicación | GitHub Actions y GitHub Pages |
 
 No hay servidor propio. La aplicación compilada es un sitio estático.
 
@@ -56,11 +66,12 @@ src/
     backend.ts          interfaz de datos y elección del modo
     local.ts            modo demo
     supa.ts             Supabase
+    errores-supabase.ts mensajes de error de Supabase en español
     archivos.ts         importar y exportar CSV, Excel y PDF
     carta.ts            carta de excepción en PDF
     formato.ts          fechas, números y textos en español
   paginas/
-    publico.tsx         portada, ingreso y registro
+    publico.tsx         portada, buscador de carreras, ingreso, registro y recuperación de clave
     postulante.tsx      postulación, test, documentos, charla, preparación
     becado.tsx          mi beca, reporte, renovación
     tutor.tsx, pastoral.tsx, campo.tsx, referente.tsx, aliado.tsx
@@ -77,14 +88,24 @@ supabase/
     0005_seguridad.sql             seguridad por fila y permisos
     0006_storage_supabase.sql      solo Supabase: archivos privados
     0007_programacion_supabase.sql solo Supabase: tareas programadas
+    0008_montos_en_pesos.sql       lectura de montos con punto de miles
+    0009_ajustes_de_la_base.sql    ruta de búsqueda fija e índices
+    0010_alertas_y_avisos_claros.sql  textos de alertas y recordatorio de documentos
+  datos_iniciales.sql   universidades, carreras, localidades, umbrales y test de lectura
+  plantillas/           correos con el código de ingreso y de recuperación
   local/
     shim.sql            imita lo que Supabase ya trae (roles, auth.users, auth.uid)
-    seed_demo.sql       datos ficticios
+    seed_demo.sql       personas ficticias de la demo
 tests/                  pruebas de la base
 e2e/flujos.mjs          recorridos completos en el navegador
 scripts/
   pg16.sh               carga todo en un PostgreSQL 16 real
+  supabase-local.sh     levanta Supabase en Docker y corre los recorridos ahí
   video.mjs             genera el video de avance
+  documentos.mjs        arma los PDF de los manuales
+  video-portada.mjs     genera el video de la portada
+public/
+  manifest.webmanifest, sw.js  instalación en el celular y arranque sin conexión
 ```
 
 ## 5. Modelo de datos
@@ -170,6 +191,8 @@ En Supabase los documentos van a un depósito privado. Cada persona sube a su pr
 
 Al enviar la postulación se evalúan las reglas de la convocatoria (`convocations.rules_json`): edad, nacionalidad, carrera con beca, materias adeudadas, promedio mínimo, sanciones, ingreso por persona del hogar, distancia a la universidad y puntaje mínimo del test. Una regla sin valor no se aplica. Si alguna no se cumple, la postulación queda rechazada con su motivo. Los datos se conservan para re-contacto.
 
+**Montos.** En pesos, el punto separa miles y la coma, centavos: «950.000» son novecientos cincuenta mil. Lo interpretan igual la pantalla (`leerMonto`) y la base (`monto()`), que guarda siempre el número.
+
 Los requisitos base son los del kickoff: menor de 21 años, argentino o naturalizado, sin sanciones y sin adeudar materias.
 
 ### Test de lectura
@@ -204,6 +227,8 @@ Cada reporte del becado, ficha del tutor, intervención pastoral o novedad de la
 
 Una alerta se cierra sola cuando deja de cumplirse su condición. Las que nacen de un pedido o de una señal de un tercero se cierran solo a mano, con una nota de resolución.
 
+En cada alerta la Fundación puede abrir un **plan de intervención**: qué se va a hacer, quién lo lleva y cuándo se revisa. El voluntario asignado recibe un aviso.
+
 ### Umbrales
 
 Están en `settings.umbrales_renovacion` y se editan desde «Configuración». Son valores de ejemplo hasta recibir los definitivos.
@@ -221,9 +246,20 @@ Están en `settings.umbrales_renovacion` y se editan desde «Configuración». S
 
 Requisitos: documentación aprobada, regularidad confirmada por la universidad y ninguna alerta crítica abierta. Si falta alguno, la base no deja renovar sin condiciones: la Fundación puede renovar con condición o no renovar, y debe dejar el motivo. En las universidades con renovación automática durante los primeros años, el ciclo se registra resuelto.
 
+### Recordatorios
+
+| Cuándo | Qué hace | Función |
+| --- | --- | --- |
+| Todos los días | Busca reportes vencidos y recalcula los semáforos | `verificar_atrasos` |
+| Lunes | Avisa a quienes siguen en el proceso y les faltan documentos | `recordar_documentos` |
+| Todos los días | Recuerda la charla dos días antes, una sola vez | `recordar_charlas` |
+| 1.º de marzo | Recordatorio anual a los aliados | `recordar_aliados` |
+
+Las programa `0007` y corren solo en Supabase. En la demo se disparan desde los botones de cada pantalla. Hoy crean avisos dentro de la plataforma, no correos.
+
 ## 8. Modo demo
 
-`src/lib/local.ts` levanta PGlite, guarda la base en el navegador (IndexedDB) y ejecuta `shim.sql`, las migraciones `0001` a `0005` y `seed_demo.sql`.
+`src/lib/local.ts` levanta PGlite, guarda la base en el navegador (IndexedDB) y ejecuta `shim.sql`, las migraciones salvo la `0006` y la `0007`, `datos_iniciales.sql` y `seed_demo.sql`.
 
 - Cada consulta corre dentro de una transacción con el rol `authenticated` y el identificador del usuario, igual que en Supabase. La seguridad por fila aplica de verdad.
 - La constante `VERSION` de ese archivo fuerza la recarga de la base. **Hay que subirla cada vez que cambia un archivo SQL.**
@@ -237,29 +273,30 @@ Las personas, escuelas y montos de `seed_demo.sql` son ficticios. Las universida
 
 | Comando | Qué prueba | Resultado al 22/12/2026 |
 | --- | --- | --- |
-| `npm test` | 76 pruebas de la base sobre PGlite: reglas del módulo de becados, del módulo de aspirantes y permisos por perfil | 76 de 76 |
-| `npm run e2e` | 12 recorridos en un navegador real: de la postulación a la renovación, pasando por los 8 perfiles | 12 de 12, sin errores de consola |
+| `npm test` | 89 pruebas de la base sobre PGlite: reglas del módulo de becados, del módulo de aspirantes y permisos por perfil | 89 de 89 |
+| `npm run e2e` | 15 recorridos en un navegador real: de la postulación a la renovación, pasando por los 8 perfiles | 15 de 15, sin errores de consola |
+| `./scripts/supabase-local.sh` | Los 15 recorridos contra un Supabase completo en Docker, con correos en un buzón de prueba | 15 de 15, con las migraciones hasta la `0007` |
 | `./scripts/pg16.sh` | Carga las migraciones y los datos en un PostgreSQL 16 real | Sin errores |
 | `npm run build` | Tipos de TypeScript y compilación | Sin errores |
 
 Las pruebas de permisos ejecutan como cada perfil y verifican qué no puede ver ni hacer: por ejemplo, que el tutor no lee la bitácora o que un postulante no ve la postulación de otro.
 
-Los recorridos dependen uno de otro, porque siguen a la misma persona de punta a punta. Con `CAPTURAS=docs/capturas npm run e2e` se regeneran las capturas del manual de usuario.
+Los recorridos 1 a 7 y el 12 dependen uno de otro, porque siguen a la misma persona de punta a punta. El resto se puede correr suelto, por ejemplo `SOLO=8,9 npm run e2e`. Con `CAPTURAS=docs/capturas npm run e2e` se regeneran las capturas del manual de usuario.
 
 ## 10. Límites conocidos
 
 **Sin probar**
 
-- La conexión a Supabase: `supa.ts` y las migraciones `0006` y `0007`.
-- El envío de correos. Hoy los avisos son internos, en la campana.
+- Cada perfil en el sitio publicado. La base ya está cargada en Supabase, pero los recorridos se corrieron contra una copia local.
+- El envío de correos desde una cuenta propia. Los códigos llegaron a un buzón de prueba. Los demás avisos son internos, en la campana.
 - El lector de QR con la cámara de un celular real. La acreditación por código corto sí está probada.
-- Las tareas programadas, que necesitan `pg_cron`.
+- La ejecución de las tareas programadas en su horario.
+- La lectura completa con un lector de pantalla.
 
 **Sin hacer**
 
 - Reemplazar el logo por el archivo original de la Fundación.
-- Recuperación de clave.
-- Datos iniciales reales para producción. El catálogo de universidades, carreras y períodos hoy está dentro de los datos de demo.
+- Datos reales de la Fundación. `datos_iniciales.sql` tiene valores de ejemplo.
 - Actualización en vivo entre usuarios. Hoy cada pantalla consulta al abrirse.
 - Formularios separados para Buenos Aires e interior, que la Fundación mencionó en el kickoff.
 - Pruebas con el volumen esperado: más de 600 postulantes y 300 becas nuevas por año.
@@ -274,7 +311,9 @@ Los datos viven en un solo navegador. No sirve para que varias personas trabajen
 
 ## 11. Cómo seguir
 
-- **Agregar una regla de alerta:** una llamada más a `regla_alerta` dentro de `evaluar_riesgo` (`0002`), con su prueba en `tests/becados.test.ts`.
+- **Cambiar la base:** siempre en una migración nueva, con el número siguiente. Las que ya están aplicadas en Supabase no se editan. Después hay que sumarla en `local.ts`, `tests/base.ts` y `scripts/pg16.sh`, y subir `VERSION`.
+- **Agregar una función:** con su `revoke` y su `grant` en la misma migración, porque la lista de permisos de `0005` no la alcanza.
+- **Agregar una regla de alerta:** una llamada más a `regla_alerta` dentro de `evaluar_riesgo` (la versión vigente está en `0010`), con su prueba en `tests/becados.test.ts`.
 - **Agregar un requisito al pre-filtro:** en `motivo_prefiltro` (`0003`) y en el editor de reglas de «Convocatorias».
-- **Agregar una pantalla:** un componente en `src/paginas/` y su ruta en `App.tsx`. Si necesita datos nuevos, una función de lectura en `0004` y su permiso en `0005`.
+- **Agregar una pantalla:** un componente en `src/paginas/` y su ruta en `App.tsx`. Si necesita datos nuevos, una función de lectura con su permiso.
 - **Poner en línea:** [DESPLIEGUE-SUPABASE.md](DESPLIEGUE-SUPABASE.md).

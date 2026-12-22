@@ -336,7 +336,8 @@ prueba('Portada: busca una carrera, ve el video y recupera una clave olvidada', 
   await p.goto(BASE); await ve('¿Qué podés estudiar?')
   assert.ok(await p.locator('.video video, .video iframe').count(), 'la portada muestra el video explicativo')
   await p.getByLabel('Carrera').fill('enfermeria')                     // sin tilde: tiene que encontrarla igual
-  await ve('Enfermería'); await ve('Convocatoria abierta'); await foto('01b-buscador-de-carreras')
+  await ve('Enfermería'); await ve('Convocatoria abierta')
+  await p.getByRole('heading', { name: '¿Qué podés estudiar?' }).evaluate((h) => h.scrollIntoView()); await foto('01b-buscador-de-carreras')
   await p.getByLabel('Carrera').fill('astronomía'); await ve('no está entre las que cubre la beca')
   await ir('/ingresar'); await boton('Olvidé mi clave')
   await p.getByLabel('Correo electrónico').fill('becado9@demo.test'); await boton('Enviarme el código')

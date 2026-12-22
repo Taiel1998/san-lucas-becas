@@ -2,7 +2,7 @@
 
 Plataforma para la **Fundación Pastoral Universitaria San Lucas**: lleva a cada persona desde la preinscripción a la beca hasta su renovación, en un solo sistema. Desarrollo del **equipo 1, Impulso**, para la competencia UADE.
 
-Estado al 22 de diciembre de 2026: hay una primera versión de los dos módulos funcionando en modo demo, con datos ficticios, todavía en revisión. Faltan la puesta en línea sobre Supabase, los datos reales y ajustes de diseño. El detalle está en [docs/INFORME-DE-AVANCE.md](docs/INFORME-DE-AVANCE.md).
+Estado al 22 de diciembre de 2026: hay una primera versión de los dos módulos, en revisión, que funciona en modo demo con datos ficticios. La base ya está cargada en Supabase. Faltan la publicación del sitio, los datos reales de la Fundación y las pruebas con usuarios. El [informe de avance](docs/INFORME-DE-AVANCE.md) es el que se envió a la organización esa noche; lo que se sumó después está en los manuales.
 
 ## Probarla en dos minutos
 
@@ -36,9 +36,9 @@ Dos cosas a tener en cuenta en modo demo: los datos viven solo en ese navegador 
 
 ## Qué incluye
 
-- **Módulo 1, seguimiento de becados:** legajo único, reporte periódico, ficha del tutor, bitácora pastoral, alertas tempranas con semáforo, tablero de retención, renovaciones con carta de excepción, importación y exportación.
-- **Módulo 2, aspirantes:** convocatorias, formulario en cinco pasos, test de lectura cronometrado, pre-filtro automático, documentos, preparación, charla con QR, evaluación socioambiental con formulario sin conexión, portal de la universidad y aliados.
-- **Transversal:** 8 perfiles con permisos en la base de datos, auditoría inmutable, cronograma, configuración de umbrales.
+- **Módulo 1, seguimiento de becados:** legajo único, reporte periódico, ficha del tutor, bitácora pastoral, alertas tempranas con semáforo y plan de intervención, tablero de retención, renovaciones con carta de excepción, egresos, importación y exportación.
+- **Módulo 2, aspirantes:** buscador de carreras, convocatorias, formulario en cinco pasos, test de lectura cronometrado, pre-filtro automático, documentos, preparación, charla con QR, evaluación socioambiental con formulario sin conexión, portal de la universidad y aliados.
+- **Transversal:** 8 perfiles con permisos en la base de datos, auditoría inmutable, cronograma, configuración de umbrales, recordatorios. Se puede instalar en el celular como una aplicación.
 
 ## Comandos
 
@@ -47,9 +47,11 @@ Dos cosas a tener en cuenta en modo demo: los datos viven solo en ese navegador 
 | `npm run dev` | Servidor de desarrollo |
 | `npm run build` | Revisa tipos y compila a `dist/` |
 | `npm run preview` | Sirve lo compilado en <http://localhost:4173> |
-| `npm test` | 86 pruebas de la base: reglas de negocio y permisos |
+| `npm test` | 89 pruebas de la base: reglas de negocio y permisos |
 | `npm run e2e` | 15 flujos de punta a punta en el navegador (necesita `npm run build` antes) |
 | `npm run verificar` | Todo lo anterior, en orden |
+| `npm run documentos` | Arma los PDF de `docs/pdf` a partir de los manuales |
+| `./scripts/supabase-local.sh` | Los mismos flujos contra un Supabase completo en Docker |
 
 Para `npm run e2e` en otra computadora, instalá el navegador una vez con `npx playwright install chromium`.
 
@@ -65,6 +67,7 @@ src/
   iconos.tsx, assets/ íconos propios y logo de la Fundación
 supabase/
   migrations/         esquema, reglas, consultas por perfil y seguridad
+  datos_iniciales.sql universidades, carreras, umbrales y test, con valores de ejemplo
   local/              datos de ejemplo y adaptación para el modo demo
 tests/                pruebas de la base
 e2e/                  pruebas de punta a punta
@@ -85,7 +88,7 @@ Los cuatro documentos están también en PDF, en `docs/pdf/`.
 
 ## Lo que todavía no está probado
 
-La conexión a Supabase (`src/lib/supa.ts` y las migraciones `0006` y `0007`) está escrita pero no se ejecutó contra un proyecto real. Tampoco se probó el envío de correos ni el lector de QR con la cámara de un celular. El logo se tomó de una imagen publicada por la Fundación: conviene reemplazarlo por el archivo original. Los umbrales, cupos, carreras y aliados son valores de ejemplo.
+La conexión con Supabase se probó con un Supabase completo en una computadora, y la base ya está cargada en el proyecto en línea. Falta recorrer cada perfil en el sitio publicado, configurar un correo propio para enviar los códigos y probar el lector de QR con la cámara de un celular. El logo se tomó de una imagen publicada por la Fundación: conviene reemplazarlo por el archivo original. Los umbrales, cupos, carreras y aliados son valores de ejemplo.
 
 ## Equipo
 
